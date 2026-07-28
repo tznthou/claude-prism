@@ -29,6 +29,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 | [Claude Code](https://claude.com/claude-code) | For testing | The orchestrator that runs our commands |
 | [Antigravity CLI (agy)](https://github.com/google-antigravity/antigravity-cli) | Optional | For testing Gemini-provider commands |
 | [Codex CLI](https://github.com/openai/codex) | Optional | For testing Codex-related commands |
+| [Node.js](https://nodejs.org/) | Optional | Only for npm packaging tasks (`npm pack`, publishing). `.nvmrc` pins the development version — run `nvm use` to match it. Not needed for the Bash-based core |
 
 ### Setup
 
