@@ -40,7 +40,7 @@ AI code review 很吵。市場上最好的工具 F1 score 大概也才 64%——
 |---|---|---|
 | **Provider 多樣性** | Codex + Gemini + Claude（3 個獨立模型） | 多個 agent，同一底層模型 |
 | **盲點覆蓋** | 跨訓練資料：每個模型抓到其他模型漏掉的 | 同一訓練資料偏差在 agent 間放大 |
-| **成本** | 不按 PR 收費，用你現有的 Codex CLI / Antigravity CLI 方案（[Gemini 走 Google 個人方案有條款風險](#在-google-個人方案上使用-gemini)） | 每 PR $15–25（官方工具，Team/Enterprise 方案） |
+| **成本** | 不按 PR 收費，用你現有的 Codex CLI / Antigravity CLI 方案（[Gemini 走 Google 個人方案：條款允許什麼](#在-google-個人方案上使用-gemini)） | 每 PR $15–25（官方工具，Team/Enterprise 方案） |
 | **速度** | 只叫一家約 1–2 分鐘；`/pi-multi-review` 先回來的那家（通常是 Codex）一到就出報告，Gemini 之後補一段 | ~20 分鐘 |
 | **可用性** | 任何有 CLI 的人 | 僅限付費團隊方案 |
 | **發現怎麼把關** | 第二方檢查：Claude 對照程式碼逐條判定並附理由，引用的檔案與符號用 Glob/Grep 實查 | LLM 自評，AI 給自己打信心分數 |
@@ -55,7 +55,7 @@ Anthropic 在 2026-04-16 隨 Claude Opus 4.7 一起推出 [`/ultrareview`](https
 | **模型多樣性** | Codex + Gemini + Claude（3 個獨立模型） | 多個 Claude agent，同一底層模型 |
 | **盲點策略** | 異質訓練資料——provider 之間的分歧把盲區浮出來 | 同源——多跑幾次，盲區一樣 |
 | **審查立場** | 對抗式，攻擊面分工 | 驗證導向（降低誤報率） |
-| **免費額度** | claude-prism 不限次數，額度看各家方案（[Gemini 走個人方案的條款風險](#在-google-個人方案上使用-gemini)） | 每帳號終身 3 次，**用完不補** |
+| **免費額度** | claude-prism 不限次數，額度看各家方案（[Gemini 走個人方案的條款說明](#在-google-個人方案上使用-gemini)） | 每帳號終身 3 次，**用完不補** |
 | **Team / Enterprise 免費次數** | claude-prism 不設限（受各家額度限制） | 0 |
 | **超過免費額度後** | claude-prism 不另收費 | 每次約 $5–$20，計入 extra usage |
 | **僅用 API key 的 Claude Code** | 可用 | 被擋（必須 Claude.ai 登入） |

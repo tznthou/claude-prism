@@ -40,7 +40,7 @@ There's a deeper structural issue: when Claude Code writes your code **and** rev
 |---|---|---|
 | **Provider diversity** | Codex + Gemini + Claude (3 independent models) | Multiple agents, same underlying model |
 | **Blind spot coverage** | Cross-training-data: each model catches what others miss | Same training data bias amplified across agents |
-| **Cost** | No per-PR fee — runs on your existing Codex CLI / Antigravity CLI plans ([Gemini on a Google consumer plan carries a terms risk](#gemini-on-google-consumer-plans)) | $15–25 per PR (official tools, Team/Enterprise plans) |
+| **Cost** | No per-PR fee — runs on your existing Codex CLI / Antigravity CLI plans ([what Google's terms allow for Gemini on a consumer plan](#gemini-on-google-consumer-plans)) | $15–25 per PR (official tools, Team/Enterprise plans) |
 | **Speed** | 1–2 min with a single provider; `/pi-multi-review` reports when the first provider returns (usually Codex) and adds Gemini as an addendum | ~20 minutes |
 | **Availability** | Anyone with CLI access | Paid team plans only |
 | **Finding checks** | Second-party: Claude checks each finding against the code and labels it, with the reason; cited references are verified with Glob/Grep | LLM self-assessment — AI grades its own confidence |
@@ -55,7 +55,7 @@ Anthropic shipped [`/ultrareview`](https://code.claude.com/docs/en/ultrareview.m
 | **Model diversity** | Codex + Gemini + Claude (3 independent models) | Many Claude agents, one underlying model |
 | **Blind-spot strategy** | Heterogeneous training data — disagreement between providers surfaces gaps | Homogeneous — more passes, same gaps |
 | **Review stance** | Adversarial, divided attack surfaces | Verification-focused (lower false-positive rate) |
-| **Free tier** | No run limit from claude-prism; each provider plan's quota applies ([Gemini on a consumer plan: terms risk](#gemini-on-google-consumer-plans)) | 3 runs per account, one-time — does not refresh |
+| **Free tier** | No run limit from claude-prism; each provider plan's quota applies ([Gemini on a consumer plan: what the terms allow](#gemini-on-google-consumer-plans)) | 3 runs per account, one-time — does not refresh |
 | **Team / Enterprise free runs** | No claude-prism limit (provider quotas apply) | 0 |
 | **After free tier** | No claude-prism fee | ~$5–$20 per run as extra usage |
 | **API-key-only Claude Code** | Works | Blocked (Claude.ai login required) |

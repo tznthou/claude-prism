@@ -52,7 +52,7 @@ sequenceDiagram
 - **收集什麼** — 第 3 條稱為「Interactions」：*"your user data, interaction data pertaining to your usage of the Service, related metadata connected to the Service, and any feedback you provide"*。claude-prism 送出的 prompt，連同其中的程式碼與 diff，都在這個範圍內
 - **怎麼使用** — 第 5 條：*"We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies. [...] Google employees and contractors may access, view, review and use Interactions. If you don't want your Interactions used in this way, navigate to settings to change your preference on how such data is used."*
 - **刪除** — 第 3 條：寄信到 antigravity-support@google.com 要求刪除你的 Interactions；在你提出之前，它們會照上述條款使用
-- **條款風險** — Google 不支援在個人方案上這樣使用，見[在 Google 個人方案上使用 Gemini](../README.zh-TW.md#在-google-個人方案上使用-gemini)
+- **使用條款** — Google 在 2026-11-28 到 12-01 之間改寫條款後，從別的 harness 呼叫未修改的 `agy -p` 已經允許，個人方案也包含在內；把 Antigravity 憑證拿到官方 runtime 以外使用、當作 raw model proxy、共用額度，仍然禁止。見[在 Google 個人方案上使用 Gemini](../README.zh-TW.md#在-google-個人方案上使用-gemini)
 
 **Codex 指令（Codex CLI 以個人 ChatGPT 帳號登入）**：適用 [OpenAI 使用條款](https://openai.com/policies/row-terms-of-use/)；你的資料會不會被拿去訓練 OpenAI 的模型，取決於 [ChatGPT 中的資料控管](https://help.openai.com/zh-hant/articles/7730893-data-controls-in-chatgpt) 說明的設定（2026-10-26 查證）。
 
