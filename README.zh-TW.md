@@ -46,28 +46,27 @@ AI code review 很吵。市場上最好的工具 F1 score 大概也才 64%——
 | **發現怎麼把關** | 第二方檢查：Claude 對照程式碼逐條判定並附理由，引用的檔案與符號用 Glob/Grep 實查 | LLM 自評，AI 給自己打信心分數 |
 | **資料路徑** | Local-first：直連 provider API，無中繼伺服器 | 依服務而異 |
 
-### 與 `/ultrareview` 的比較（2026-04-16 發布）
+### 與 `/code-review ultra`（ultrareview）的比較（2026-04-16 發布）
 
-Anthropic 在 2026-04-16 隨 Claude Opus 4.7 一起推出 [`/ultrareview`](https://code.claude.com/docs/en/ultrareview.md)——雲端 review，在遠端 sandbox 啟動一整批 Claude agent，每個發現都獨立驗證。相較單次 `/review` 是實質升級，但和 claude-prism 打的是不同的戰場：
+Anthropic 在 2026-04-16 隨 Claude Opus 4.7 一起推出 [ultrareview](https://code.claude.com/docs/en/ultrareview.md)（[公告](https://www.anthropic.com/news/claude-opus-4-7)）。指令現在叫 `/code-review ultra`，帳號可用 ultrareview 時 `/ultrareview` 仍是 alias。它是 research preview，功能、價格、可用性都可能變，以下為 2026-12-01 查證。它是雲端 review，在遠端 sandbox 啟動一整批 Claude agent，每個發現都獨立驗證。相較單次 `/review` 是實質升級，但和 claude-prism 打的是不同的戰場：
 
-| | claude-prism `/pi-multi-review` | `/ultrareview` |
+| | claude-prism `/pi-multi-review` | `/code-review ultra` |
 |---|---|---|
 | **模型多樣性** | Codex + Gemini + Claude（3 個獨立模型） | 多個 Claude agent，同一底層模型 |
 | **盲點策略** | 異質訓練資料——provider 之間的分歧把盲區浮出來 | 同源——多跑幾次，盲區一樣 |
 | **審查立場** | 對抗式，攻擊面分工 | 驗證導向（降低誤報率） |
-| **免費額度** | claude-prism 不限次數，額度看各家方案（[Gemini 走個人方案的條款說明](#在-google-個人方案上使用-gemini)） | 每帳號終身 3 次，**用完不補** |
-| **Team / Enterprise 免費次數** | claude-prism 不設限（受各家額度限制） | 0 |
-| **超過免費額度後** | claude-prism 不另收費 | 每次約 $5–$20，計入 extra usage |
+| **免費額度** | claude-prism 不限次數，額度看各家方案（[Gemini 走個人方案的條款說明](#在-google-個人方案上使用-gemini)） | Pro／Max／Ultra 每個帳號 3 次，一次性，**用完不補** |
+| **超過免費額度後** | claude-prism 不另收費 | 每次通常 $5–$25，從 usage credits 扣（要先開啟 usage credits） |
 | **僅用 API key 的 Claude Code** | 可用 | 被擋（必須 Claude.ai 登入） |
-| **Bedrock / Vertex / Foundry** | 可用（provider-agnostic） | 不支援 |
-| **Zero Data Retention 組織** | 能跑，但 ZDR 只涵蓋 Claude 這一端：送到 Codex 與 Gemini 的程式碼適用它們自己的條款，Google 個人方案還會保留，並可能用於模型開發與人工審閱（[詳見](docs/privacy.zh-TW.md#我們無法控制的部分)） | 被擋 |
-| **CI/CD** | `ci-review.sh` 跑在 GitHub Actions | 僅限互動 session |
+| **Bedrock / Google Cloud Agent Platform（原 Vertex）/ Microsoft Foundry** | 可用（provider-agnostic） | 不支援，在這些環境會改跑本機 review |
+| **Zero Data Retention 組織** | 能跑，但 ZDR 只涵蓋 Claude 這一端：送到 Codex 與 Gemini 的程式碼適用它們自己的條款，Google 個人方案還會保留，並可能用於模型開發與人工審閱（[詳見](docs/privacy.zh-TW.md#我們無法控制的部分)） | ZDR、HIPAA 設定、CMEK 組織都不能用 |
+| **CI/CD** | `ci-review.sh` 跑在 GitHub Actions | 有 `claude ultrareview` 子指令可以在 CI／script 跑（`claude -p` 拿不到結果） |
 
-兩個工具優化的場景不同。`/ultrareview` 適合 Pro/Max 用戶在 Claude 生態內做 pre-merge 信心確認。`/pi-multi-review` 則是為那個圈子外的一切而生——CI pipeline、沒有 Pro/Max 授權的團隊，以及任何想要「不共享 Claude 訓練資料的第三方觀點」的人。但它不能直接拿來處理受 ZDR 或法規管制的程式碼：review prompt（含程式碼）會送到 Codex 與 Gemini，適用的是這兩家自己的條款（[詳見](docs/privacy.zh-TW.md#我們無法控制的部分)）。
+兩個工具優化的場景不同。`/code-review ultra` 適合 Pro／Max／Ultra 用戶在 Claude 生態內做 pre-merge 信心確認。`/pi-multi-review` 則是為那個圈子外的一切而生——不用 claude.ai 登入的環境（僅用 API key 的 Claude Code、Bedrock、Google Cloud Agent Platform、Microsoft Foundry），以及任何想要「不共享 Claude 訓練資料的第三方觀點」的人。但它不能直接拿來處理受 ZDR 或法規管制的程式碼：review prompt（含程式碼）會送到 Codex 與 Gemini，適用的是這兩家自己的條款（[詳見](docs/privacy.zh-TW.md#我們無法控制的部分)）。
 
 ### 與 `codex-plugin-cc`（OpenAI 官方）的比較
 
-這一段我們直說。OpenAI 自己出了 [`codex-plugin-cc`](https://github.com/openai/codex-plugin-cc)——官方的 Claude Code plugin（截至 2026-11-14 有 35,119★，Apache-2.0），免費把 Codex review 送進 Claude Code。它的 `adversarial-review` 和我們的 `/pi-multi-review --codex-only` 核心指令逐字相同：*"break confidence in the change, not to validate it."* 除此之外，較新的 `codex-cli` 還內建了 `codex review` 這個 subcommand。
+這一段我們直說。OpenAI 自己出了 [`codex-plugin-cc`](https://github.com/openai/codex-plugin-cc)——官方的 Claude Code plugin（截至 2026-12-01 有 35,580★，Apache-2.0），免費把 Codex review 送進 Claude Code。它的 `adversarial-review` 和我們的 `/pi-multi-review --codex-only` 核心指令逐字相同：*"break confidence in the change, not to validate it."* 除此之外，較新的 `codex-cli` 還內建了 `codex review` 這個 subcommand。
 
 **如果你要的第二意見只有 Codex，那就用官方的。** 它是官方出品、資源更多，架構上也更前面——它透過常駐 broker 連 Codex app-server，不是每次呼叫都開一支 CLI，直接繞開了我們花六個版本在處理的那一整類 timeout 問題。
 
@@ -83,8 +82,8 @@ Anthropic 在 2026-04-16 隨 Claude Opus 4.7 一起推出 [`/ultrareview`](https
 | **背景工作管理** | 無 | 有（`status` / `result` / `cancel`） |
 | **安裝** | `npm` / Homebrew / `./install.sh` | `/plugin marketplace add openai/codex-plugin-cc` |
 | **CI/CD** | `ci-review.sh` 跑在 GitHub Actions | 綁在 Claude Code session 內 |
-| **實作規模** | ~1,000 行 Bash（兩支 wrapper） | 5,349 行 JS + 完整 test suite |
-| **成熟度** | 10★，一個維護者 | 35,119★，OpenAI |
+| **實作規模** | ~1,000 行／~50 KB Bash（兩支 wrapper） | ~297 KB JavaScript（GitHub languages API，2026-12-01），另有 `tests/` 測試 |
+| **成熟度** | 10★，一個維護者 | 35,580★（2026-12-01），OpenAI |
 
 誠實的總結：在 Codex 這一半，官方 plugin 是更好的工具，我們不會假裝不是。它結構上做不到的是第二個 provider——OpenAI 沒有任何理由幫你把 review 送去 Gemini。那個缺口是這個專案唯一的存在理由，而「跨 provider 審查是否真的找得到單一 provider 漏掉的東西」，是我們目前正在驗證的主張，不是我們宣稱的結論。
 
@@ -430,23 +429,23 @@ claude-prism/
 
 | 變數 | 預設值 | 說明 |
 |------|--------|------|
-| `GEMINI_MODEL` | （CLI 預設） | 覆蓋 Gemini 模型——使用 agy display-name 格式（如 `Gemini 3.5 Flash (Medium)`）；執行 `agy models` 查看可用名稱 |
+| `GEMINI_MODEL` | （CLI 預設） | 覆蓋 Gemini 模型——使用 agy display-name 格式（如 `Gemini 4 Neon (Medium)`）；名稱會變，以 `agy models` 為準 |
 | `CODEX_MODEL` | （CLI 預設） | 覆蓋 Codex 模型（如 `o3`）；執行 `codex doctor` 查看目前預設 |
 | `AGY_BIN` | （自動偵測） | `agy` 執行檔路徑 |
 | `GEMINI_BIN` | — | `AGY_BIN` 的過渡別名（已棄用）；僅在指向 `agy` 執行檔時接受，並寫入 WARN log |
 | `CODEX_BIN` | （自動偵測） | Codex 執行檔路徑 |
 | `MULTI_AI_LOG_DIR` | `~/.claude/logs` | 紀錄檔目錄 |
-| `CLAUDE_PRISM_TIMEOUT`（v0.14.0+） | `110` | Soft-timeout 掛鐘時限（整數秒，範圍 1..3600）。無效值自動 fallback 到 110 並寫入 WARN log。超時時 wrapper 會發出 rc=124 + stderr sentinel + `soft_timeout` log event，取代原本被 Claude Code harness 在 130 秒附近悄悄 SIGKILL 的黑洞。已知會跑比較久的任務可以 per-invocation 調寬：`CLAUDE_PRISM_TIMEOUT=180 ./call-codex.sh "40KB review prompt"` |
+| `CLAUDE_PRISM_TIMEOUT`（v0.14.0+） | `110` | Soft-timeout 掛鐘時限（整數秒，範圍 1..3600）。無效值自動 fallback 到 110 並寫入 WARN log。超時時 wrapper 會發出 rc=124 + stderr sentinel + `soft_timeout` log event，取代原本被呼叫端（例如 Claude Code Bash tool 的逾時）悄悄 SIGKILL 的黑洞。預設 110 秒用於直接呼叫 wrapper；pi-* 指令會自己設定：`/pi-ask-codex`、`/pi-ask-gemini`、`/pi-ui-design` 設 `300`，`/pi-askall`、`/pi-plan`、`/pi-multi-review`、`/pi-research` 設 `540`，在 Claude Code Bash tool 600 秒上限底下留緩衝。已知會跑比較久的任務可以 per-invocation 調寬：`CLAUDE_PRISM_TIMEOUT=180 ./call-codex.sh "40KB review prompt"` |
 
 預設不指定模型，由各 CLI 使用內建預設值——零設定即可用。如需指定模型：
 
 ```bash
 # Shell 設定檔（~/.zshrc 或 ~/.bashrc）
-export GEMINI_MODEL="Gemini 3.5 Flash (Medium)"  # 執行 `agy models` 查完整清單
+export GEMINI_MODEL="Gemini 4 Neon (Medium)"  # 名稱會變，以 `agy models` 為準
 export CODEX_MODEL="o3"
 
 # 或單次呼叫時用 -m flag
-~/.claude/scripts/call-gemini.sh -m "Gemini 3.5 Flash (Medium)" "your prompt"
+~/.claude/scripts/call-gemini.sh -m "Gemini 4 Neon (Medium)" "your prompt"
 ```
 
 ### Script 功能
@@ -464,7 +463,7 @@ export CODEX_MODEL="o3"
 | **Stdin 管線** | `echo "code" \| call-gemini.sh "prompt"` 處理長輸入。注意：Gemini prompt（含附加的 stdin）受 agy 命令列傳遞限制，依 bytes 計算上限：Linux 120,000 bytes、macOS 480,000 bytes；Codex 無此限制（stdin pipe） |
 | **Model 切換** | `-m model-name` 指定不同模型 |
 | **`--no-tools`**（僅 Gemini） | 在 prompt 開頭加一句，要 Gemini 只根據 prompt 回答。agy 在 headless 模式下，需要核准的工具呼叫會被自動拒絕，回答變成空的（`EMPTY_OUTPUT`）。prompt 已經附齊內容時使用，例如附完整 diff 的審查；`/pi-multi-review` 會帶這個旗標 |
-| **Soft-timeout**（v0.14.0+） | Provider CLI 呼叫被 `CLAUDE_PRISM_TIMEOUT` 掛鐘限制（預設 110 秒，範圍 1..3600）。超時時結構化退出：rc=124、stderr sentinel、`soft_timeout` log event 讓 `analyze-log.sh` 歸類為 SOFT_TIMEOUT——比 Claude Code ~130 秒的 harness watchdog 更早觸發 |
+| **Soft-timeout**（v0.14.0+） | Provider CLI 呼叫被 `CLAUDE_PRISM_TIMEOUT` 掛鐘限制（預設 110 秒，範圍 1..3600）。超時時結構化退出：rc=124、stderr sentinel、`soft_timeout` log event 讓 `analyze-log.sh` 歸類為 SOFT_TIMEOUT——在呼叫端（例如 Claude Code Bash tool 的逾時）悄悄砍掉之前先觸發。pi-* 指令設 `300` 或 `540`，在 Bash tool 600 秒上限之下 |
 
 ### 自訂
 
@@ -512,7 +511,7 @@ Claude 會處理。若 Codex 或 Gemini 沒有按照要求的 severity 標記／
 
 **Q: Gemini provider 一直 timeout 或回應很慢？**
 
-很可能是 Pro 模型限流。設定 `GEMINI_MODEL="Gemini 3.5 Flash (Medium)"`（執行 `agy models` 確認名稱）——Flash 更快，coding benchmark 分數也更高。如果症狀是空輸出而不是慢，先看錯誤訊息：wrapper 現在會直接轉述 agy 自己的說明。最常見的原因是 Gemini 想跑指令，被 headless 模式自動拒絕。把 Gemini 需要的內容直接放進問題裡，不要叫它自己去跑（`/pi-multi-review` 已經在 prompt 裡交代了），也別用 `--dangerously-skip-permissions` 硬繞過去。
+如果是預設模型被限流，從 `agy models` 挑另一個模型設進 `GEMINI_MODEL`（例如 `GEMINI_MODEL="Gemini 4 Neon (Medium)"`；名稱會變，以 `agy models` 印出的為準）。如果症狀是空輸出而不是慢，先看錯誤訊息：wrapper 現在會直接轉述 agy 自己的說明。最常見的原因是 Gemini 想跑指令，被 headless 模式自動拒絕。把 Gemini 需要的內容直接放進問題裡，不要叫它自己去跑（`/pi-multi-review` 已經在 prompt 裡交代了），也別用 `--dangerously-skip-permissions` 硬繞過去。
 
 **Q: 可以搭配其他 Claude Code 設定使用嗎？**
 
