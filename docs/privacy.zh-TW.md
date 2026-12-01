@@ -47,10 +47,10 @@ sequenceDiagram
 - **模型訓練與人工審閱** — 你的資料是否被用於改善模型，或被人看到。這取決於方案，不只取決於 provider：API 與商業條款通常排除訓練，個人方案則可能在你沒有關閉時使用你的資料。用個人 Google 帳號登入 `agy`，或用個人 ChatGPT 帳號登入 Codex CLI 時，這些指令跑的就是個人方案，見下方說明
 - **子處理者** — provider 使用的雲端基礎設施（AWS、Google Cloud、Azure）
 
-**Gemini 指令（`agy` 以個人 Google 帳號登入）**：適用 [Google Antigravity 附加服務條款](https://antigravity.google/terms)，以及 [Google 服務條款](https://policies.google.com/terms)與[隱私權政策](https://policies.google.com/privacy)，不是 Gemini API 條款（2026-10-26 查證）。
+**Gemini 指令（`agy` 以個人 Google 帳號登入）**：適用 [Google Antigravity 附加服務條款](https://antigravity.google/terms)，以及 [Google 服務條款](https://policies.google.com/terms)與[隱私權政策](https://policies.google.com/privacy)，不是 Gemini API 條款（2026-12-01 查證）。
 
 - **收集什麼** — 第 3 條稱為「Interactions」：*"your user data, interaction data pertaining to your usage of the Service, related metadata connected to the Service, and any feedback you provide"*。claude-prism 送出的 prompt，連同其中的程式碼與 diff，都在這個範圍內
-- **怎麼使用** — 第 5 條：*"We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies. [...] Google employees and contractors may access, view, review and use Interactions. If you don't want your Interactions used in this way, navigate to settings to change your preference on how such data is used."*
+- **怎麼使用** — 第 5 條：*"We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies. [...] Google employees and contractors may access, view, review and use Interactions. [...] If you don't want your Interactions used in this way, navigate to settings to change your preference on how such data is used."*
 - **刪除** — 第 3 條：寄信到 antigravity-support@google.com 要求刪除你的 Interactions；在你提出之前，它們會照上述條款使用
 - **使用條款** — Google 在 2026-11-28 到 12-01 之間改寫條款後，從別的 harness 呼叫未修改的 `agy -p` 已經允許，個人方案也包含在內；把 Antigravity 憑證拿到官方 runtime 以外使用、當作 raw model proxy、共用額度，仍然禁止。見[在 Google 個人方案上使用 Gemini](../README.zh-TW.md#在-google-個人方案上使用-gemini)
 
