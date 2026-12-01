@@ -32,6 +32,8 @@ When something goes wrong — a `/pi-*` command hangs, returns empty output, or 
 ~/.claude/scripts/analyze-log.sh /path/to/log  # inspect a specific log file
 ```
 
+The default log is `multi-ai.log` in `MULTI_AI_LOG_DIR`, or in `~/.claude/logs` when that variable is unset, the same file the wrappers write to.
+
 Each invocation falls into one of five categories:
 
 - **SUCCESS** — completed normally

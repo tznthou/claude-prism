@@ -1617,6 +1617,52 @@ else
     fi
 fi
 
+# ─── Test 31: analyze-log.sh default log follows MULTI_AI_LOG_DIR (GH #49) ───
+# With no argument, analyze-log.sh must read $MULTI_AI_LOG_DIR/multi-ai.log,
+# the file the wrappers write, and fall back to ~/.claude/logs/multi-ai.log
+# only when the variable is unset. An explicit path still wins. HOME points
+# at a scratch dir so the real ~/.claude/logs is never read.
+echo ""
+echo "31. analyze-log.sh honors MULTI_AI_LOG_DIR..."
+
+T31_ROOT=$(mktemp -d); T13_LOGDIRS+=("$T31_ROOT")
+mkdir -p "$T31_ROOT/override" "$T31_ROOT/home/.claude/logs" "$T31_ROOT/empty" "$T31_ROOT/explicit"
+_t31_fixture() {
+    printf '%s\n' \
+        "2026-12-01T00:00:00Z [codex] [INFO] [pid=$2] invoke caller=smoke" \
+        "2026-12-01T00:00:05Z [codex] [INFO] [pid=$2] success response_len=10" > "$1"
+}
+_t31_fixture "$T31_ROOT/override/multi-ai.log" 3101
+_t31_fixture "$T31_ROOT/home/.claude/logs/multi-ai.log" 3102
+_t31_fixture "$T31_ROOT/explicit/multi-ai.log" 3103
+
+T31_OUT1=$(HOME="$T31_ROOT/home" MULTI_AI_LOG_DIR="$T31_ROOT/override" \
+    bash "$SCRIPT_DIR/scripts/analyze-log.sh" 2>&1); T31_RC1=$?
+if [[ $T31_RC1 -eq 0 ]] && grep -qF "Log: $T31_ROOT/override/multi-ai.log" <<< "$T31_OUT1" && \
+   grep -q '3101' <<< "$T31_OUT1" && ! grep -q '3102' <<< "$T31_OUT1"; then
+    pass "T31.1 no argument + MULTI_AI_LOG_DIR set reads \$MULTI_AI_LOG_DIR/multi-ai.log"
+else
+    fail "T31.1 expected rc=0 and the override log (pid 3101), got rc=$T31_RC1: $(head -c 300 <<< "$T31_OUT1")"
+fi
+
+T31_OUT2=$(HOME="$T31_ROOT/home" MULTI_AI_LOG_DIR="$T31_ROOT/empty" \
+    bash "$SCRIPT_DIR/scripts/analyze-log.sh" "$T31_ROOT/explicit/multi-ai.log" 2>&1); T31_RC2=$?
+if [[ $T31_RC2 -eq 0 ]] && grep -qF "Log: $T31_ROOT/explicit/multi-ai.log" <<< "$T31_OUT2" && \
+   grep -q '3103' <<< "$T31_OUT2"; then
+    pass "T31.2 an explicit path argument wins over MULTI_AI_LOG_DIR"
+else
+    fail "T31.2 expected rc=0 and the explicit log (pid 3103), got rc=$T31_RC2: $(head -c 300 <<< "$T31_OUT2")"
+fi
+
+T31_OUT3=$(env -u MULTI_AI_LOG_DIR HOME="$T31_ROOT/home" \
+    bash "$SCRIPT_DIR/scripts/analyze-log.sh" 2>&1); T31_RC3=$?
+if [[ $T31_RC3 -eq 0 ]] && grep -qF "Log: $T31_ROOT/home/.claude/logs/multi-ai.log" <<< "$T31_OUT3" && \
+   grep -q '3102' <<< "$T31_OUT3"; then
+    pass "T31.3 MULTI_AI_LOG_DIR unset falls back to ~/.claude/logs/multi-ai.log"
+else
+    fail "T31.3 expected rc=0 and the HOME log (pid 3102), got rc=$T31_RC3: $(head -c 300 <<< "$T31_OUT3")"
+fi
+
 # ─── Summary ───
 echo ""
 echo "─────────────────────────────────────────"
