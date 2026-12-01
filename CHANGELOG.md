@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
 
 - **A non-JSON provider response counts as a failure** (#45) — when a gateway or proxy answered with an HTML error page, `jq` failed, and under `set -e` that ended the provider call before it reported an error. The empty result was then counted as a review, so the job exited 0 and posted a review with nothing in it. Each provider call now checks that the body is JSON before reading it, and an empty or whitespace-only result counts as failed. When no provider returns a review, the script exits 1 and posts nothing.
 
+#### Fixed (`analyze-log.sh`)
+
+- **The default log follows `MULTI_AI_LOG_DIR`** (#49) — with no argument, `analyze-log.sh` always read `~/.claude/logs/multi-ai.log`, while the wrappers write to `MULTI_AI_LOG_DIR` when it is set, so it analyzed a different log or reported "log file not found". It now reads `$MULTI_AI_LOG_DIR/multi-ai.log`, falling back to `~/.claude/logs` when the variable is unset; an explicit path still wins.
+
 #### Changed (tests and docs)
 
 - Smoke T20.3: an earlier install's `pi-fact-check.md` is removed on upgrade, with the reason printed; T20.2 also checks that a fresh install says nothing about it.
@@ -37,7 +41,9 @@ All notable changes to this project will be documented in this file.
 - **docs/cost{,.zh-TW}.md** — `/pi-fact-check` row removed.
 - Smoke T30: a stub `curl` answers every provider with an HTML 502 page; `ci-review.sh` exits 1 without a review, with or without a Claude key, and a well-formed Gemini reply still produces one.
 - **docs/ci-cd{,.zh-TW}.md** — How It Works (CI) says when a provider counts as failed and that the job fails when no provider returns a review.
-- **checksums.sha256** — regenerated; 15 entries after the removals and the `ci-review.sh` fix.
+- Smoke T31: `analyze-log.sh` with no argument reads the `MULTI_AI_LOG_DIR` log, an explicit path wins over it, and with the variable unset it falls back to `~/.claude/logs/multi-ai.log`.
+- **docs/observability{,.zh-TW}.md** — say where the default log comes from.
+- **checksums.sha256** — regenerated; 15 entries after the removals and the `ci-review.sh` and `analyze-log.sh` fixes.
 
 ## v0.18.0 (2026-11-14) — `/pi-multi-review`: findings labeled instead of scored, report on the first provider, `--recheck` for fixes; Antigravity terms risk documented
 

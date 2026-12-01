@@ -32,6 +32,8 @@ claude-prism 在本地留下的紀錄與診斷——使用量、呼叫生命週�
 ~/.claude/scripts/analyze-log.sh /path/to/log  # 指定 log 檔
 ```
 
+預設 log 檔是 `MULTI_AI_LOG_DIR` 底下的 `multi-ai.log`；沒設這個變數時改讀 `~/.claude/logs/multi-ai.log`，跟 wrapper 寫入的是同一個檔。
+
 每次呼叫會被歸類為五種結局之一：
 
 - **SUCCESS** — 正常完成

@@ -11,13 +11,15 @@
 #   💀 SILENT       — INVOKE but no outcome — likely SIGKILL from Claude Code
 #
 # Usage: analyze-log.sh [LOG_FILE]
-#        Default: ~/.claude/logs/multi-ai.log
+#        Default: $MULTI_AI_LOG_DIR/multi-ai.log, or ~/.claude/logs/multi-ai.log
+#        when MULTI_AI_LOG_DIR is unset (same rule as the call-*.sh wrappers)
 #
 # Pre-v0.12.3 log entries have no [pid=N] prefix and are skipped.
 
 set -euo pipefail
 
-LOG_FILE="${1:-$HOME/.claude/logs/multi-ai.log}"
+LOG_DIR="${MULTI_AI_LOG_DIR:-$HOME/.claude/logs}"
+LOG_FILE="${1:-$LOG_DIR/multi-ai.log}"
 
 if [[ ! -f "$LOG_FILE" ]]; then
     echo "Error: log file not found: $LOG_FILE" >&2
