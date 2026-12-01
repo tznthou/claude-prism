@@ -22,6 +22,10 @@ All notable changes to this project will be documented in this file.
 - **Gemini's citation links are resolved** — Gemini cites through Google grounding redirect links (`vertexaisearch.cloud.google.com/grounding-api-redirect/…`), which hide the source's domain. Source validation now resolves them to the real URLs first, and the Sources table shows the resolved URL.
 - **WebFetch isn't shown the quote it is checking** — WebFetch answers through a small model that tends to agree with what it is shown. Source validation now asks for the page's own sentences on the topic and compares them itself; a "not on the page" answer marks the source unverified and is never treated as evidence that the claim is false.
 
+#### Fixed (`ci-review.sh`)
+
+- **A non-JSON provider response counts as a failure** (#45) — when a gateway or proxy answered with an HTML error page, `jq` failed, and under `set -e` that ended the provider call before it reported an error. The empty result was then counted as a review, so the job exited 0 and posted a review with nothing in it. Each provider call now checks that the body is JSON before reading it, and an empty or whitespace-only result counts as failed. When no provider returns a review, the script exits 1 and posts nothing.
+
 #### Changed (tests and docs)
 
 - Smoke T20.3: an earlier install's `pi-fact-check.md` is removed on upgrade, with the reason printed; T20.2 also checks that a fresh install says nothing about it.
@@ -31,7 +35,9 @@ All notable changes to this project will be documented in this file.
 - **`/pi-code-review` removed from the docs** — both READMEs (command list, its section, the architecture diagram, How It Works, the Codex-only note, the FAQ, the file trees), CONTRIBUTING, `docs/cost`, and `/pi-askall`'s pointer to the review commands; `/pi-multi-review`'s README section describes `--codex-only`. The confidence scoring spec, README and CONTRIBUTING now say only the CI review uses scores. `docs/observability` replaces the Review Insights section with a removal note, and `docs/privacy` describes `review-insights.jsonl` as pre-v0.19.0 data.
 - **README.md + README.zh-TW.md** — `/pi-fact-check` removed from the command list, the architecture diagram and the fan-out note; the acknowledgment keeps its credit in the past tense; `/pi-research` now says how it keeps Gemini on search results and resolves its citations.
 - **docs/cost{,.zh-TW}.md** — `/pi-fact-check` row removed.
-- **checksums.sha256** — regenerated; 15 entries after the removals.
+- Smoke T30: a stub `curl` answers every provider with an HTML 502 page; `ci-review.sh` exits 1 without a review, with or without a Claude key, and a well-formed Gemini reply still produces one.
+- **docs/ci-cd{,.zh-TW}.md** — How It Works (CI) says when a provider counts as failed and that the job fails when no provider returns a review.
+- **checksums.sha256** — regenerated; 15 entries after the removals and the `ci-review.sh` fix.
 
 ## v0.18.0 (2026-11-14) — `/pi-multi-review`: findings labeled instead of scored, report on the first provider, `--recheck` for fixes; Antigravity terms risk documented
 

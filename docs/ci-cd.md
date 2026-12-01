@@ -42,6 +42,8 @@ cp path/to/claude-prism/scripts/ci-review.sh scripts/
 6. If not, results are concatenated directly
 7. If the review includes concrete code fixes, they are posted as **inline PR review comments** with GitHub suggestion blocks (one-click accept). Remaining output is posted as the review body. Falls back to a regular PR comment if the Reviews API is unavailable
 
+A provider counts as failed when its call errors, when it returns something other than JSON (such as a gateway's HTML error page), or when its reply is empty. The review goes on with the providers that answered. If neither Gemini nor OpenAI answers, Claude reviews alone when `ANTHROPIC_API_KEY` is set; if no provider returns a review, `ci-review.sh` exits 1 without posting anything, so the job fails instead of passing on an empty review.
+
 ## CI Environment Variables
 
 | Variable | Default | Description |

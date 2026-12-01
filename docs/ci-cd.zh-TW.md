@@ -42,6 +42,8 @@ cp path/to/claude-prism/scripts/ci-review.sh scripts/
 6. 若無，直接串接各方結果
 7. 若 review 包含具體修正建議，會以 **inline PR review comment** 搭配 GitHub suggestion block 發佈（一鍵接受修改）。其餘內容作為 review body。若 Reviews API 不可用，退回一般 PR comment
 
+provider 呼叫出錯、回的不是 JSON（例如閘道回了一頁 HTML 錯誤訊息），或回覆是空的，都算這個 provider 失敗，review 照常用其他有回應的 provider 繼續。Gemini 和 OpenAI 都沒回應時，有設 `ANTHROPIC_API_KEY` 就由 Claude 單獨 review；最後沒有任何 provider 交出 review，`ci-review.sh` 會以 exit 1 結束、什麼都不貼，job 顯示失敗，不會拿空的 review 亮綠燈。
+
 ## CI 環境變數
 
 | 變數 | 預設值 | 說明 |
