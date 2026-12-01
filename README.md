@@ -190,12 +190,13 @@ npx claud-prism-aireview --uninstall
 | `/pi-research` | Gemini + WebSearch + Claude | Structured technical research — dual-track search (Gemini + WebSearch parallel) |
 | `/pi-multi-review` | Codex + Gemini + Claude | Triple-provider adversarial review with divided attack surfaces (smart routing + every finding checked and labeled); `--codex-only` for a Codex-only review |
 | `/pi-plan` | Codex + Gemini + Claude | Multi-provider implementation planning for architectural decisions |
+| `/pi-code-review` | Codex + Claude | Alias for `/pi-multi-review --codex-only` |
 
 > `/pi-ui-review` was removed in v0.17.0: ask Claude Code directly for UI/UX review; for a cross-provider second opinion, use `/pi-multi-review <file>` — its Gemini track focuses on design, UX, and accessibility.
 >
 > `/pi-fact-check` was removed in v0.19.0: ask Claude Code directly to fact-check with web search. Its Gemini track only added a second search engine, and under agy's headless mode it came back empty whenever Gemini tried to open a page.
 >
-> `/pi-code-review` was removed in v0.19.0: use `/pi-multi-review --codex-only`. It is the same Codex review with the same attack surface, and its findings are checked and labeled like every other `/pi-multi-review` report instead of scored.
+> `/pi-code-review` is an alias for `/pi-multi-review --codex-only` since v0.19.0: it runs that command with whatever arguments you pass. It is the same Codex review with the same attack surface, and its findings are checked and labeled like every other `/pi-multi-review` report instead of scored.
 
 All commands include **graceful degradation** — if a provider is unavailable, Claude continues with the remaining providers instead of failing. Every failure includes a **structured error diagnostic** (TIMEOUT, RATE_LIMIT, AUTH_ERROR, PERMISSION, SANDBOX, NETWORK, EMPTY_OUTPUT, CLI_ERROR, or CLI_NOT_FOUND) and suggests an alternative command.
 
@@ -257,7 +258,7 @@ The flagship command. Sends the same code to **both** Codex and Gemini for **adv
 
 **Report on the first result, recheck the fixes**: you don't wait for the slower provider. The report appears as soon as one returns — usually Codex — with the other shown as `pending`, and the late one is appended as an addendum. If you've already started fixing by then, the addendum says it reviewed an earlier version and marks each of its findings Fixed, Still present, or Not verified. After fixing, run it once more with `--recheck`: only Codex is called, and Codex and Claude both go through every finding from the previous report, Gemini's included, marking each Fixed, Still present, or Not verified. That's the last round — whatever is left is marked Fix now or Defer, and no third pass is suggested.
 
-**Codex only**: `--codex-only` skips Gemini and gives Codex the whole attack surface instead of the security half (the security list plus empty-state, null, timeout, and degraded-dependency behavior). The findings are checked and labeled the same way. Use it when you don't have `agy`, or want a review in a minute or two instead of waiting on Gemini. It replaces `/pi-code-review`, removed in v0.19.0.
+**Codex only**: `--codex-only` skips Gemini and gives Codex the whole attack surface instead of the security half (the security list plus empty-state, null, timeout, and degraded-dependency behavior). The findings are checked and labeled the same way. Use it when you don't have `agy`, or want a review in a minute or two instead of waiting on Gemini. `/pi-code-review` is an alias for it.
 
 ```
 /pi-multi-review                   # review staged changes

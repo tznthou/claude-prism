@@ -181,13 +181,6 @@ if [[ -f "$CLAUDE_DIR/commands/pi-fact-check.md" ]]; then
     rm "$CLAUDE_DIR/commands/pi-fact-check.md"
     info "Removed /pi-fact-check (retired in v0.19.0): ask Claude Code directly to fact-check with web search"
 fi
-# /pi-code-review: retired in v0.19.0. It was a Codex-only copy of
-# /pi-multi-review's review, kept in sync by hand; /pi-multi-review --codex-only
-# now runs the same review with the same attack surface.
-if [[ -f "$CLAUDE_DIR/commands/pi-code-review.md" ]]; then
-    rm "$CLAUDE_DIR/commands/pi-code-review.md"
-    info "Removed /pi-code-review (retired in v0.19.0): use /pi-multi-review --codex-only"
-fi
 
 # ─── Remove retired scripts (installed by earlier versions) ───
 # Same reason as retired commands: only what scripts/ ships is copied, so a

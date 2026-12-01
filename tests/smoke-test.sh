@@ -572,10 +572,13 @@ else
     fail "T14.4 soft_timeout ERROR missing first_byte_ms or first_byte_method"
 fi
 
-# T14.5 every pi-*.md skill must set CLAUDE_PRISM_CALLER on its wrapper invocation
-# (without it, log entries fall back to caller="unknown" and per-skill p99 analysis breaks)
+# T14.5 every pi-*.md skill that calls a wrapper must set CLAUDE_PRISM_CALLER on
+# that invocation (without it, log entries fall back to caller="unknown" and
+# per-skill p99 analysis breaks). An alias that only runs another command
+# (/pi-code-review) calls no wrapper, so the command it runs sets the caller.
 T14_MISSING_CALLER=()
 for f in "$SCRIPT_DIR"/commands/pi-*.md; do
+    grep -q -E "call-(codex|gemini)\.sh" "$f" || continue
     grep -q "CLAUDE_PRISM_CALLER=" "$f" || T14_MISSING_CALLER+=("$(basename "$f")")
 done
 if [ ${#T14_MISSING_CALLER[@]} -eq 0 ]; then
@@ -1100,10 +1103,10 @@ set +e
 HOME="$T20_HOME2" bash "$SCRIPT_DIR/install.sh" > "$T20_HOME2/install.out" 2>&1
 T20_RC2=$?
 set -e
-if [[ $T20_RC2 -eq 0 ]] && ! grep -q -E "pi-ui-review|pi-fact-check|pi-code-review|review-insights|calibrate-timeout" "$T20_HOME2/install.out"; then
+if [[ $T20_RC2 -eq 0 ]] && ! grep -q -E "pi-ui-review|pi-fact-check|review-insights|calibrate-timeout" "$T20_HOME2/install.out"; then
     pass "T20.2 fresh install prints nothing about retired commands or scripts"
 else
-    fail "T20.2 fresh install: rc=$T20_RC2; $(grep -E 'pi-ui-review|pi-fact-check|pi-code-review|review-insights|calibrate-timeout' "$T20_HOME2/install.out" | head -2 | tr '\n' ' ')"
+    fail "T20.2 fresh install: rc=$T20_RC2; $(grep -E 'pi-ui-review|pi-fact-check|review-insights|calibrate-timeout' "$T20_HOME2/install.out" | head -2 | tr '\n' ' ')"
 fi
 
 # T20.3 an earlier install left pi-fact-check.md behind → removed, with a reason
@@ -1122,8 +1125,8 @@ else
     fail "T20.3 retired-command cleanup: rc=$T20_RC3 still_installed=$([[ -e "$T20_HOME3/.claude/commands/pi-fact-check.md" ]] && echo yes || echo no) message=$(grep -c 'Removed /pi-fact-check' "$T20_HOME3/install.out")"
 fi
 
-# T20.4 an earlier install left pi-code-review.md behind → removed, pointing at
-# its replacement
+# T20.4 an earlier install left the full pi-code-review.md behind → the upgrade
+# replaces it with the alias, keeps it installed, and does not announce a removal
 T20_HOME4=$(mktemp -d); T13_LOGDIRS+=("$T20_HOME4")
 mkdir -p "$T20_HOME4/.claude/commands"
 echo "# copy installed by an earlier version" > "$T20_HOME4/.claude/commands/pi-code-review.md"
@@ -1131,12 +1134,11 @@ set +e
 HOME="$T20_HOME4" bash "$SCRIPT_DIR/install.sh" > "$T20_HOME4/install.out" 2>&1
 T20_RC4=$?
 set -e
-if [[ $T20_RC4 -eq 0 ]] && [[ ! -e "$T20_HOME4/.claude/commands/pi-code-review.md" ]] && \
-   grep -q "Removed /pi-code-review.*--codex-only" "$T20_HOME4/install.out" && \
-   [[ -f "$T20_HOME4/.claude/commands/pi-multi-review.md" ]]; then
-    pass "T20.4 upgrade removes the retired /pi-code-review and points to --codex-only"
+if [[ $T20_RC4 -eq 0 ]] && cmp -s "$SCRIPT_DIR/commands/pi-code-review.md" "$T20_HOME4/.claude/commands/pi-code-review.md" && \
+   ! grep -q "Removed /pi-code-review" "$T20_HOME4/install.out"; then
+    pass "T20.4 upgrade replaces an earlier /pi-code-review with the alias and keeps it installed"
 else
-    fail "T20.4 retired-command cleanup: rc=$T20_RC4 still_installed=$([[ -e "$T20_HOME4/.claude/commands/pi-code-review.md" ]] && echo yes || echo no) message=$(grep -c 'Removed /pi-code-review' "$T20_HOME4/install.out")"
+    fail "T20.4 pi-code-review upgrade: rc=$T20_RC4 installed_is_alias=$(cmp -s "$SCRIPT_DIR/commands/pi-code-review.md" "$T20_HOME4/.claude/commands/pi-code-review.md" && echo yes || echo no) removal_message=$(grep -c 'Removed /pi-code-review' "$T20_HOME4/install.out")"
 fi
 
 # T20.5 an earlier install left review-insights.sh behind → removed; the
@@ -1523,7 +1525,8 @@ fi
 # ─── Test 29: /pi-multi-review --codex-only ───
 # /pi-code-review was folded in: --codex-only sends Codex alone, with the full
 # attack surface (the security list plus empty-state/null/timeout), Gemini
-# marked skipped, and no addendum.
+# marked skipped, and no addendum. /pi-code-review itself ships only as an
+# alias that runs /pi-multi-review --codex-only.
 echo ""
 echo "29. pi-multi-review --codex-only..."
 
@@ -1538,11 +1541,15 @@ else
     fail "T29.1 pi-multi-review: expected --codex-only in the argument list, Codex-only substitutions with the empty-state item, Codex-only dispatch, 'skipped (codex-only)', and no pointer to /pi-code-review"
 fi
 
-if [[ ! -e "$SCRIPT_DIR/commands/pi-code-review.md" ]] && \
-   ! grep -rq 'pi-code-review' "$SCRIPT_DIR/commands/"; then
-    pass "T29.2 /pi-code-review is no longer shipped or pointed to by other commands"
+T29_ALIAS="$SCRIPT_DIR/commands/pi-code-review.md"
+T29_OTHERS=$(grep -l 'pi-code-review' "$SCRIPT_DIR"/commands/*.md | grep -v '/pi-code-review\.md$' || true)
+if [[ -f "$T29_ALIAS" ]] && grep -q '^command: pi-code-review$' "$T29_ALIAS" && \
+   grep -q 'Run the `pi-multi-review` command through the Skill tool' "$T29_ALIAS" && \
+   grep -q '^--codex-only \$ARGUMENTS$' "$T29_ALIAS" && \
+   ! grep -q -E 'call-(codex|gemini)\.sh' "$T29_ALIAS" && [[ -z "$T29_OTHERS" ]]; then
+    pass "T29.2 /pi-code-review ships as a thin alias for /pi-multi-review --codex-only, and no other command points to it"
 else
-    fail "T29.2 pi-code-review.md still shipped, or a command still mentions it: $(grep -rl 'pi-code-review' "$SCRIPT_DIR/commands/" | tr '\n' ' ')"
+    fail "T29.2 pi-code-review alias: expected the alias file forwarding '--codex-only \$ARGUMENTS' to pi-multi-review through the Skill tool with no wrapper call; other commands mentioning it: ${T29_OTHERS:-none}"
 fi
 
 # ─── Test 30: ci-review.sh treats a non-JSON provider body as a failure (GH #45) ───

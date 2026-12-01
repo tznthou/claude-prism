@@ -190,12 +190,13 @@ npx claud-prism-aireview --uninstall
 | `/pi-research` | Gemini + WebSearch + Claude | 結構化技術研究 — 雙軌搜尋（Gemini + WebSearch 同步） |
 | `/pi-multi-review` | Codex + Gemini + Claude | 三方對抗式審查 — 分工攻擊面（智慧路由 + 每條發現逐一查證標註）；`--codex-only` 只送 Codex |
 | `/pi-plan` | Codex + Gemini + Claude | 多方觀點實作規劃，適用於架構決策 |
+| `/pi-code-review` | Codex + Claude | `/pi-multi-review --codex-only` 的別名 |
 
 > `/pi-ui-review` 已在 v0.17.0 移除：UI/UX 審查直接請 Claude Code 做；想要跨 provider 的第二意見，用 `/pi-multi-review <file>`，它的 Gemini 那一路專審設計、UX 和無障礙。
 >
 > `/pi-fact-check` 已在 v0.19.0 移除：事實查核直接請 Claude Code 用網路搜尋做。它的 Gemini 那一路只是多一個搜尋引擎，而且在 agy 的 headless 模式下，Gemini 只要想打開網頁，整次就沒有輸出。
 >
-> `/pi-code-review` 已在 v0.19.0 移除：改用 `/pi-multi-review --codex-only`。同樣是 Codex 審查、同樣的攻擊面，發現改成跟其他 `/pi-multi-review` 報告一樣逐條查證標註，不再打分數。
+> `/pi-code-review` 從 v0.19.0 起是 `/pi-multi-review --codex-only` 的別名：帶什麼參數就原樣轉給那個指令。同樣是 Codex 審查、同樣的攻擊面，發現改成跟其他 `/pi-multi-review` 報告一樣逐條查證標註，不再打分數。
 
 所有指令皆內建 **graceful degradation** — 若某個 provider 不可用，Claude 會用剩餘的 provider 繼續執行，而非直接失敗。每次失敗都附帶**結構化錯誤診斷**（TIMEOUT、RATE_LIMIT、AUTH_ERROR、PERMISSION、SANDBOX、NETWORK、EMPTY_OUTPUT、CLI_ERROR 或 CLI_NOT_FOUND）並建議替代指令。
 
@@ -257,7 +258,7 @@ Gemini 讀取設計規格文件，產出可在瀏覽器預覽的自包含 HTML m
 
 **先到先出報告、修完再複審**：不用等比較慢的那一家。哪家先回來（通常是 Codex）就先出完整報告，另一家標 `pending`，晚到的結果補在報告後面。如果那時你已經開始修了，補充段會註明它審的是舊版，每一條標上「已修」「仍存在」或「沒驗到」。修完再跑一次 `--recheck`：這次只叫 Codex，Codex 和 Claude 會把上一份報告的每一條（包括 Gemini 提的）逐條對照現在的程式碼，標「已修」「仍存在」或「沒驗到」。複審就是最後一輪，剩下的問題只分「現在修」和「記成待辦」，不會再建議審第三輪。
 
-**只送 Codex**：`--codex-only` 不叫 Gemini，改讓 Codex 看完整的攻擊面，而不是只看安全那一半（安全那份清單，再加上空狀態、null、逾時、依賴降級）。發現一樣逐條查證標註。沒裝 `agy`，或不想等 Gemini、一兩分鐘就要結果時用它。它取代了 v0.19.0 移除的 `/pi-code-review`。
+**只送 Codex**：`--codex-only` 不叫 Gemini，改讓 Codex 看完整的攻擊面，而不是只看安全那一半（安全那份清單，再加上空狀態、null、逾時、依賴降級）。發現一樣逐條查證標註。沒裝 `agy`，或不想等 Gemini、一兩分鐘就要結果時用它。`/pi-code-review` 是它的別名。
 
 ```
 /pi-multi-review                   # review staged changes

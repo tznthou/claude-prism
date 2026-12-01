@@ -2,18 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
-## v0.19.0 (unreleased) — `/pi-fact-check` retired; `/pi-research` keeps Gemini on its search results; `/pi-code-review` folded into `/pi-multi-review --codex-only`
+## v0.19.0 (unreleased) — `/pi-fact-check` retired; `/pi-research` keeps Gemini on its search results; `/pi-code-review` is now an alias for `/pi-multi-review --codex-only`
 
 #### Removed
 
 - **BREAKING: `/pi-fact-check`** — ask Claude Code directly to fact-check with web search. The command's Gemini track only added a second search engine, one whose links the command itself treated as the less trustworthy, and under agy's headless mode it came back empty whenever Gemini tried to open a page (`ReadUrlContent` is auto-denied). What was left, WebSearch plus Claude's own judgment, is something Claude Code does without a wrapper. On upgrade, `install.sh` removes the installed copy, as it did for `/pi-ui-review`.
-- **BREAKING: `/pi-code-review`** — use `/pi-multi-review --codex-only` (see Added). The two commands shared their scope rules, guideline and PR-history gathering, prompt template and output rules, kept in sync by hand; `/pi-code-review` also still scored findings 0–100, which `/pi-multi-review` dropped in v0.18.0 because nearly every finding scored 100. On upgrade, `install.sh` removes the installed copy and points to `--codex-only`.
+- **`/pi-code-review`'s own review** — the command is now an alias that runs `/pi-multi-review --codex-only` with the arguments you pass (see Added). The two commands shared their scope rules, guideline and PR-history gathering, prompt template and output rules, kept in sync by hand; `/pi-code-review` also still scored findings 0–100, which `/pi-multi-review` dropped in v0.18.0 because nearly every finding scored 100. Its findings are now labeled instead of scored, like any `/pi-multi-review` report. On upgrade, `install.sh` replaces the installed copy with the alias.
 - **BREAKING: `review-insights.sh`** — it summarized `~/.claude/logs/review-insights.jsonl`, and `/pi-code-review` was the last command writing that file. `install.sh` now also removes retired scripts: it deletes an installed `review-insights.sh` and leaves an existing `review-insights.jsonl` in place, since that is the user's data.
 - **BREAKING: `calibrate-timeout.sh`** — its p99 left out the calls that hit the timeout, the slow calls a timeout is there to bound, so following its suggestion pushed timeouts down; no command or workflow called it. On upgrade, `install.sh` removes the installed copy.
 
 #### Added (`/pi-multi-review`)
 
 - **`--codex-only`** — sends Codex alone, combined with any scope (`--diff`, `--pr`, a file). Codex gets the full attack surface instead of the security half it covers next to Gemini: the security list plus empty-state, null, timeout and degraded-dependency behavior, the eight items `/pi-code-review` used. Findings are labeled Confirmed / Refuted / Unconfirmed / Out of scope like any other report; Gemini shows `skipped (codex-only)` and there is no addendum. With `--recheck`, the recheck applies as before and `--codex-only` changes nothing.
+- **`/pi-code-review` alias** — a short command file that runs `/pi-multi-review --codex-only` through the Skill tool, so `/pi-code-review` keeps working for existing habits and notes. It calls no wrapper itself, so its runs are logged with `caller=pi-multi-review`.
 
 #### Fixed (`/pi-research`)
 
@@ -33,19 +34,19 @@ All notable changes to this project will be documented in this file.
 #### Changed (tests and docs)
 
 - Smoke T20.3: an earlier install's `pi-fact-check.md` is removed on upgrade, with the reason printed; T20.2 also checks that a fresh install says nothing about it.
-- Smoke T20.4 / T20.5: an earlier install's `pi-code-review.md` and `review-insights.sh` are removed on upgrade, and `review-insights.jsonl` is kept; T20.2 covers both. T7 now checks that `review-insights.sh` is no longer shipped (its three tests of the script are gone). T29: `--codex-only` text checks, and no command points to `/pi-code-review`. T20.1 uses `pi-multi-review.md` as its "other commands installed" sample.
+- Smoke T20.4: an earlier install's full `pi-code-review.md` is replaced by the alias on upgrade, with no removal message. T20.5: an earlier install's `review-insights.sh` is removed on upgrade, and `review-insights.jsonl` is kept; T20.2 covers it. T7 now checks that `review-insights.sh` is no longer shipped (its three tests of the script are gone). T29: `--codex-only` text checks; T29.2 checks that `/pi-code-review` ships as the alias (forwards `--codex-only $ARGUMENTS` to `pi-multi-review`, calls no wrapper) and that no other command points to it. T14.5 checks `CLAUDE_PRISM_CALLER` only in commands that call a wrapper. T20.1 uses `pi-multi-review.md` as its "other commands installed" sample.
 - Smoke T7.2 / T20.6: `calibrate-timeout.sh` is no longer shipped, and an earlier install's copy is removed on upgrade with the reason printed; T20.2 covers it. T7 is now "Retired scripts".
 - **docs/privacy{,.zh-TW}.md** — the section 5 quote marks the sentence it leaves out ("Please don't submit confidential information…") with `[...]`; the Antigravity terms check date is now 2026-12-01.
 - **README.md + README.zh-TW.md** — `calibrate-timeout.sh` removed from the file tree.
 - **README.md + README.zh-TW.md** — "Gemini on Google consumer plans" follows Google's rewrite of the Antigravity FAQ and Additional Terms section 6 between 2026-11-28 and 2026-12-01: calling the unmodified `agy -p` as a tool or subagent from another harness is now permitted, including on consumer plans. The section quotes the current text, links the renamed FAQ entries, and lists what the terms still rule out (credentials outside the official runtime, a raw model proxy, shared entitlements); a violation now means a suspension of Antigravity access that can be appealed. The comparison tables' links to that section no longer call it a terms risk, and `docs/privacy{,.zh-TW}.md` says what the terms now allow.
-- **`/pi-code-review` removed from the docs** — both READMEs (command list, its section, the architecture diagram, How It Works, the Codex-only note, the FAQ, the file trees), CONTRIBUTING, `docs/cost`, and `/pi-askall`'s pointer to the review commands; `/pi-multi-review`'s README section describes `--codex-only`. The confidence scoring spec, README and CONTRIBUTING now say only the CI review uses scores. `docs/observability` replaces the Review Insights section with a removal note, and `docs/privacy` describes `review-insights.jsonl` as pre-v0.19.0 data.
+- **`/pi-code-review`'s own section removed from the docs** — both READMEs (its section, the architecture diagram, How It Works, the FAQ, the file trees; the command list and the Codex-only note now describe it as the alias), CONTRIBUTING, `docs/cost`, and `/pi-askall`'s pointer to the review commands; `/pi-multi-review`'s README section describes `--codex-only`. The confidence scoring spec, README and CONTRIBUTING now say only the CI review uses scores. `docs/observability` replaces the Review Insights section with a removal note, and `docs/privacy` describes `review-insights.jsonl` as pre-v0.19.0 data.
 - **README.md + README.zh-TW.md** — `/pi-fact-check` removed from the command list, the architecture diagram and the fan-out note; the acknowledgment keeps its credit in the past tense; `/pi-research` now says how it keeps Gemini on search results and resolves its citations.
 - **docs/cost{,.zh-TW}.md** — `/pi-fact-check` row removed.
 - Smoke T30: a stub `curl` answers every provider with an HTML 502 page; `ci-review.sh` exits 1 without a review, with or without a Claude key, and a well-formed Gemini reply still produces one.
 - **docs/ci-cd{,.zh-TW}.md** — How It Works (CI) says when a provider counts as failed and that the job fails when no provider returns a review.
 - Smoke T31: `analyze-log.sh` with no argument reads the `MULTI_AI_LOG_DIR` log, an explicit path wins over it, and with the variable unset it falls back to `~/.claude/logs/multi-ai.log`.
 - **docs/observability{,.zh-TW}.md** — say where the default log comes from.
-- **checksums.sha256** — regenerated; 15 entries after the removals and the `ci-review.sh` and `analyze-log.sh` fixes.
+- **checksums.sha256** — regenerated; 16 entries after the removals, the `/pi-code-review` alias, and the `ci-review.sh` and `analyze-log.sh` fixes.
 
 ## v0.18.0 (2026-11-14) — `/pi-multi-review`: findings labeled instead of scored, report on the first provider, `--recheck` for fixes; Antigravity terms risk documented
 
