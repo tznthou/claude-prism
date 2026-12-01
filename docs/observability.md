@@ -46,8 +46,12 @@ Silent deaths are the most actionable diagnostic signal: if you see one, your co
 
 ## Cache TTL Behavior
 
-Claude Code currently uses a 5-minute prompt cache TTL for all subscribers — Pro and Max alike. When a `/pi-*` command takes longer than 5 minutes to return (Codex or Gemini occasionally runs past this window on complex tasks), the next turn in Claude Code pays full input price instead of reading from cache at the usual 10x discount.
+Claude Code doesn't use the same prompt cache TTL for everyone. Per the official [Claude Code prompt caching documentation](https://code.claude.com/docs/en/prompt-caching.md) (checked 2026-12-01): on a Claude subscription, the main conversation uses a 1-hour TTL while you're within your plan's included usage, and drops to 5 minutes once you move to usage credits. Subagents default to 5 minutes, on a subscription too, unless you configure them otherwise. With an API key or a cloud provider, the default is 5 minutes. In the docs' words: "Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage."
 
-This isn't a claude-prism bug — it reflects a Claude Code-wide shift from a 1-hour default back to 5 minutes around 2026-03-08 (see [GitHub issue #46829](https://github.com/anthropics/claude-code/issues/46829)). Anthropic's official [prompt caching documentation](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) does not gate TTL by subscription tier; community claims that Max subscribers automatically receive a 1-hour TTL remain unverified.
+What this means for claude-prism: when a `/pi-*` command waits longer than the TTL of the request that's waiting on it (Codex or Gemini occasionally runs long on complex tasks), the next turn pays full input price instead of reading from cache at the usual 10x discount. The fan-out commands (`/pi-askall`, `/pi-multi-review`, `/pi-plan`) run their provider calls inside subagents, and subagents default to 5 minutes. On Claude Code v2.1.242 or later you can set either TTL to `5m` or `1h`: `promptCacheTtl` or `CLAUDE_CODE_PROMPT_CACHE_TTL` for the main conversation, `subagentPromptCacheTtl` or `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` for subagents and other requests.
+
+This isn't a claude-prism bug — it's Claude Code's own caching behavior. [GitHub issue #46829](https://github.com/anthropics/claude-code/issues/46829) reported a drop from 1 hour to 5 minutes in early March 2026; a maintainer replied that the change, made on March 6, was intentional and that "there is no single global default, by design." The issue was closed as not planned.
 
 In practice, this overhead hasn't produced noticeable cost spikes for claude-prism users so far. If your usage pattern changes that, file an issue.
+
+*Corrected 2026-12-01: this section originally said Claude Code uses a 5-minute TTL for all subscribers and dated the change to March 8. Both have been corrected against the official documentation.*

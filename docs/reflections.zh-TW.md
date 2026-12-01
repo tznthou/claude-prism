@@ -50,6 +50,8 @@ OpenAI 出了 [codex-plugin-cc](https://github.com/openai/codex-plugin-cc)。第
 
 五組實驗、36 場以上的測試。結果蠻扯的：Claude Code 主對話的 Bash tool 根本是 FIFO 佇列，你以為兩個呼叫在「平行」，其實在排隊，每次都是。Sub-agent 的 Bash 才是真平行。就這一個發現，整個分派架構從 parallel Bash 改成 sub-agent fan-out。（細節在 [docs/research/bash-tool-parallelism.md](research/bash-tool-parallelism.md)。）
 
-接著做了 soft-timeout，六層防禦，讓 wrapper 在 Claude Code 的 ~130 秒看門狗動手之前先自己退場。上線後跑效能實驗（N=9，ABA 設計），中位數快了 124 秒，有感。但過程中撞到一件更離譜的事：Claude Code 把 sub-agent 回報的執行時間灌水到跟 timeout 上限 1:1。30 秒跑完的呼叫，它報 540 秒。這個 padding regression 花了好幾輪才摸到根因。
+接著做了 soft-timeout，六層防禦，讓 wrapper 在呼叫端（例如 Claude Code Bash tool 的逾時）悄悄砍掉它之前，自己帶著結構化標記退場（rc=124、stderr sentinel、`soft_timeout` log 事件）。上線後跑效能實驗（N=9，事先登錄，ABA 設計），比的是同一件事用 claude-prism 做跟手動做的端到端時間。結果方向相反：claude-prism 那條路比較慢，中位數慢 124 秒，9 次裡 8 次比較慢。2026-10 又發現，至少 /pi-askall 那組的數字被我們自己的 wrapper bug 灌了水，重新分析之前不能拿來當結論。那個 bug 就是過程中撞到的那件更離譜的事：sub-agent 的執行時間跟 timeout 上限 1:1。30 秒跑完的呼叫，要等到 540 秒才回來。一開始以為是 Claude Code 在灌水，其實不是：wrapper 的背景子殼留下的 sleep 握住呼叫端的 pipe，sub-agent 真的等滿 540 秒 timeout 才返回。v0.17.0 修掉了（見 [CHANGELOG](../CHANGELOG.md)）。這個花了好幾輪才摸到根因。
+
+*2026-12-01 更正：這段原本把砍 process 的時間點寫成固定的 ~130 秒看門狗（只觀察到一次，之後沒重現），把效能實驗寫成在測 soft-timeout、結果快了 124 秒，又把 540 秒的執行時間歸咎於 Claude Code 灌水，實際上是我們自己 wrapper 的 bug。*
 
 現在比較安靜了。Phase A2 上了三態 first-byte detector（`measured` / `fallback` / `na`），在真實環境慢慢看數據累積。沒有之前那幾週瘋狂跑實驗的刺激感，但這才是比較誠實的做法吧。每隔幾天翻一下 log，看數字有沒有在說什麼你沒預期到的事。

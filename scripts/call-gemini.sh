@@ -257,8 +257,11 @@ OUT_TMP="${CLAUDE_PRISM_OUT_TMP:-$(mktemp "${LOG_DIR}/pi-gemini-last-XXXXXX")}"
 
 # --- Soft-timeout: wall-clock guard (v0.14.0+) ---
 # Keep in sync with scripts/call-codex.sh — any edit to the timeout block must mirror.
-# Fires before the ~130s Claude Code harness watchdog so the script exits with a
-# structured marker (sentinel + log event + rc=124) rather than silent SIGKILL.
+# Fires before the caller kills the script (e.g. the Claude Code Bash tool
+# timeout) so the script exits with a structured marker (sentinel + log event +
+# rc=124) rather than silent SIGKILL. The 110s default applies to direct wrapper
+# calls; pi-* commands set CLAUDE_PRISM_TIMEOUT to 300 or 540, leaving at least
+# 60s of headroom under the 600s Claude Code Bash tool limit.
 # Mechanism: bg pipeline + watcher subshell + pkill -P parent + per-invocation
 # marker file for unambiguous classification. Validated on Bash 5.3.9 + Bash 3.2.57
 # (see .claude/pi-plans/soft-timeout-call-scripts.md).

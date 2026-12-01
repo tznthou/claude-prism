@@ -46,8 +46,12 @@ SILENT death 是最有用的診斷訊號：看到就表示你的指令被提前�
 
 ## 快取 TTL 行為
 
-Claude Code 目前全員 5 分鐘 prompt cache TTL，不分 Pro 或 Max。當 `/pi-*` 指令超過 5 分鐘才回來（Codex、Gemini 跑大型任務時偶爾會碰到），Claude 下一輪對話就吃不到 cache read 的 10 倍折扣，等於原價重算一次。
+Claude Code 的 prompt cache TTL 不是每個人都一樣。依 [Claude Code 官方 prompt caching 文件](https://code.claude.com/docs/en/prompt-caching.md)（2026-12-01 查證）：用 Claude 訂閱方案時，在方案內含用量之內，主對話用 1 小時 TTL；改用 usage credits（超量計費）之後，主對話降為 5 分鐘。subagent 預設 5 分鐘，訂閱方案也一樣，除非自己另外設定。用 API key 或雲端供應商時，預設是 5 分鐘。文件原文：「Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage.」
 
-這是 Claude Code 自己的行為，不是 claude-prism 的 bug——2026-03-08 前後，Claude Code 從原本 1 小時的 default 悄悄退回 5 分鐘（詳見 [GitHub issue #46829](https://github.com/anthropics/claude-code/issues/46829)）。Anthropic 的[官方 prompt caching 文件](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)也明確寫了 TTL 不看訂閱層級——網路上流傳的「Max 使用者自動獲得 1 小時 TTL」是沒有官方背書的傳聞。
+對 claude-prism 來說：`/pi-*` 指令等待的時間一旦超過「當下這個請求的 TTL」（Codex、Gemini 跑大型任務時偶爾會跑很久），下一輪就吃不到 cache read 的 10 倍折扣，等於原價重算一次。fan-out 指令（`/pi-askall`、`/pi-multi-review`、`/pi-plan`）的 provider 呼叫跑在 subagent 裡，而 subagent 預設是 5 分鐘。Claude Code v2.1.242 以上可以把 TTL 設成 `5m` 或 `1h`：主對話用 `promptCacheTtl` 或 `CLAUDE_CODE_PROMPT_CACHE_TTL`，subagent 等其他請求用 `subagentPromptCacheTtl` 或 `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`。
+
+這是 Claude Code 自己的快取行為，不是 claude-prism 的 bug。[GitHub issue #46829](https://github.com/anthropics/claude-code/issues/46829) 是社群回報 2026 年 3 月初 TTL 從 1 小時退回 5 分鐘；維護者回覆這是 3 月 6 日做的刻意變更，並說「there is no single global default, by design.」這個 issue 已用 not planned 關閉。
 
 實測至今，這個 overhead 對 claude-prism 使用者沒造成明顯成本飆升。如果你遇到 token 消耗異常，歡迎開 issue 告訴我們。
+
+*2026-12-01 更正：這段原本寫所有訂閱者都是 5 分鐘 TTL，變更日期寫成 3 月 8 日，已依官方文件改正。*

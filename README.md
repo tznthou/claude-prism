@@ -46,28 +46,27 @@ There's a deeper structural issue: when Claude Code writes your code **and** rev
 | **Finding checks** | Second-party: Claude checks each finding against the code and labels it, with the reason; cited references are verified with Glob/Grep | LLM self-assessment — AI grades its own confidence |
 | **Data path** | Local-first: direct to provider APIs, no intermediary server | Varies by service |
 
-### Compared to `/ultrareview` (released 2026-04-16)
+### Compared to `/code-review ultra` (ultrareview, released 2026-04-16)
 
-Anthropic shipped [`/ultrareview`](https://code.claude.com/docs/en/ultrareview.md) alongside Claude Opus 4.7 on 2026-04-16 — a cloud-hosted review that spins up a fleet of Claude agents in a remote sandbox, with each finding independently verified. It's a genuine upgrade over single-pass `/review`, but it plays a different game than claude-prism:
+Anthropic shipped [ultrareview](https://code.claude.com/docs/en/ultrareview.md) alongside Claude Opus 4.7 on 2026-04-16 ([announcement](https://www.anthropic.com/news/claude-opus-4-7)). The command is now `/code-review ultra`; `/ultrareview` remains as an alias on accounts that have ultrareview. It is a research preview, so features, pricing and availability may change — the comparison below was checked on 2026-12-01. It is a cloud-hosted review that spins up a fleet of Claude agents in a remote sandbox, with each finding independently verified. It's a genuine upgrade over single-pass `/review`, but it plays a different game than claude-prism:
 
-| | claude-prism `/pi-multi-review` | `/ultrareview` |
+| | claude-prism `/pi-multi-review` | `/code-review ultra` |
 |---|---|---|
 | **Model diversity** | Codex + Gemini + Claude (3 independent models) | Many Claude agents, one underlying model |
 | **Blind-spot strategy** | Heterogeneous training data — disagreement between providers surfaces gaps | Homogeneous — more passes, same gaps |
 | **Review stance** | Adversarial, divided attack surfaces | Verification-focused (lower false-positive rate) |
-| **Free tier** | No run limit from claude-prism; each provider plan's quota applies ([Gemini on a consumer plan: what the terms allow](#gemini-on-google-consumer-plans)) | 3 runs per account, one-time — does not refresh |
-| **Team / Enterprise free runs** | No claude-prism limit (provider quotas apply) | 0 |
-| **After free tier** | No claude-prism fee | ~$5–$20 per run as extra usage |
+| **Free tier** | No run limit from claude-prism; each provider plan's quota applies ([Gemini on a consumer plan: what the terms allow](#gemini-on-google-consumer-plans)) | 3 runs per Pro / Max / Ultra account, one-time — does not refresh |
+| **After free tier** | No claude-prism fee | Typically $5–$25 per run, billed to usage credits (usage credits must be enabled) |
 | **API-key-only Claude Code** | Works | Blocked (Claude.ai login required) |
-| **Bedrock / Vertex / Foundry** | Works (provider-agnostic) | Not supported |
-| **Zero Data Retention orgs** | Runs, but ZDR covers only the Claude side: code sent to Codex and Gemini falls under their own terms, and a Google consumer plan keeps it and may use it for model development and human review ([details](docs/privacy.md#what-we-dont-control)) | Blocked |
-| **CI/CD** | `ci-review.sh` in GitHub Actions | Interactive session only |
+| **Bedrock / Google Cloud Agent Platform (formerly Vertex) / Microsoft Foundry** | Works (provider-agnostic) | Not supported — runs a local review instead |
+| **Zero Data Retention orgs** | Runs, but ZDR covers only the Claude side: code sent to Codex and Gemini falls under their own terms, and a Google consumer plan keeps it and may use it for model development and human review ([details](docs/privacy.md#what-we-dont-control)) | Not available for ZDR, HIPAA-configured, or CMEK organizations |
+| **CI/CD** | `ci-review.sh` in GitHub Actions | `claude ultrareview` subcommand runs it from CI or scripts (`claude -p` does not return the result) |
 
-The two tools optimize for different scenarios. `/ultrareview` is a solid pre-merge confidence boost for Pro/Max users working inside the Claude ecosystem. `/pi-multi-review` exists for everything outside that box — CI pipelines, teams without Pro/Max seats, and anyone who wants perspectives that don't share Claude's training data. It is not a drop-in fit for ZDR or regulated codebases, though: the review prompts, code included, go to Codex and Gemini under those providers' own terms ([details](docs/privacy.md#what-we-dont-control)).
+The two tools optimize for different scenarios. `/code-review ultra` is a solid pre-merge confidence boost for Pro/Max/Ultra users working inside the Claude ecosystem. `/pi-multi-review` exists for everything outside that box — setups without a claude.ai login (API-key-only Claude Code, Bedrock, Google Cloud Agent Platform, Microsoft Foundry), and anyone who wants perspectives that don't share Claude's training data. It is not a drop-in fit for ZDR or regulated codebases, though: the review prompts, code included, go to Codex and Gemini under those providers' own terms ([details](docs/privacy.md#what-we-dont-control)).
 
 ### Compared to `codex-plugin-cc` (OpenAI official)
 
-Let's be direct about this one. OpenAI ships [`codex-plugin-cc`](https://github.com/openai/codex-plugin-cc) — an official Claude Code plugin (35,119★ as of 2026-11-14, Apache-2.0) that puts Codex review inside Claude Code for free. Its `adversarial-review` prompt and our `/pi-multi-review --codex-only` share the same core instruction, word for word: *"break confidence in the change, not to validate it."* On top of that, recent `codex-cli` builds ship `codex review` as a built-in subcommand.
+Let's be direct about this one. OpenAI ships [`codex-plugin-cc`](https://github.com/openai/codex-plugin-cc) — an official Claude Code plugin (35,580★ as of 2026-12-01, Apache-2.0) that puts Codex review inside Claude Code for free. Its `adversarial-review` prompt and our `/pi-multi-review --codex-only` share the same core instruction, word for word: *"break confidence in the change, not to validate it."* On top of that, recent `codex-cli` builds ship `codex review` as a built-in subcommand.
 
 **If Codex is the only second opinion you want, use theirs.** It's official, better resourced, and architecturally ahead — it talks to the Codex app-server through a persistent broker instead of spawning a CLI per call, which sidesteps an entire class of timeout problems we spent six releases on.
 
@@ -83,8 +82,8 @@ What it won't do is call Gemini.
 | **Background jobs** | No | Yes (`status` / `result` / `cancel`) |
 | **Install** | `npm` / Homebrew / `./install.sh` | `/plugin marketplace add openai/codex-plugin-cc` |
 | **CI/CD** | `ci-review.sh` in GitHub Actions | Bound to the Claude Code session |
-| **Implementation** | ~1,000 lines of Bash (the two wrappers) | 5,349 lines of JS + full test suite |
-| **Maturity** | 10★, one maintainer | 35,119★, OpenAI |
+| **Implementation** | ~1,000 lines / ~50 KB of Bash (the two wrappers) | ~297 KB of JavaScript (GitHub languages API, 2026-12-01) plus a `tests/` suite |
+| **Maturity** | 10★, one maintainer | 35,580★ (2026-12-01), OpenAI |
 
 The honest summary: on the Codex half, the official plugin is the better tool and we're not going to pretend otherwise. What it structurally cannot offer is a second provider — OpenAI has no incentive to route your review through Gemini. That gap is the only reason this project exists, and whether cross-provider review actually finds things a single provider misses is a claim we're currently testing rather than asserting.
 
@@ -430,23 +429,23 @@ Installed to:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GEMINI_MODEL` | (CLI default) | Override Gemini model — uses agy display-name format (e.g. `Gemini 3.5 Flash (Medium)`); run `agy models` to list available names |
+| `GEMINI_MODEL` | (CLI default) | Override Gemini model — uses agy display-name format (e.g. `Gemini 4 Neon (Medium)`); names change, so run `agy models` for the exact names |
 | `CODEX_MODEL` | (CLI default) | Override Codex model (e.g. `o3`); run `codex doctor` to see the current default |
 | `AGY_BIN` | (auto-detect) | Path to the `agy` binary |
 | `GEMINI_BIN` | — | Deprecated alias for `AGY_BIN`; honored with a WARN only if it points to an `agy` binary |
 | `CODEX_BIN` | (auto-detect) | Path to codex binary |
 | `MULTI_AI_LOG_DIR` | `~/.claude/logs` | Log directory |
-| `CLAUDE_PRISM_TIMEOUT` (v0.14.0+) | `110` | Soft-timeout wall-clock limit in seconds, range 1..3600. Invalid values fall back to 110 with a WARN log entry. When exceeded, the wrapper emits rc=124 + stderr sentinel + `soft_timeout` log event instead of being silently SIGKILL'd by Claude Code's harness watchdog around the 130s mark. Widen per-invocation for known-long runs: `CLAUDE_PRISM_TIMEOUT=180 ./call-codex.sh "40KB review prompt"` |
+| `CLAUDE_PRISM_TIMEOUT` (v0.14.0+) | `110` | Soft-timeout wall-clock limit in seconds, range 1..3600. Invalid values fall back to 110 with a WARN log entry. When exceeded, the wrapper emits rc=124 + stderr sentinel + `soft_timeout` log event instead of being silently SIGKILL'd by the caller (e.g. the Claude Code Bash tool timeout). The 110s default applies to direct wrapper calls; pi-* commands set their own value — `300` for `/pi-ask-codex`, `/pi-ask-gemini`, `/pi-ui-design` and `540` for `/pi-askall`, `/pi-plan`, `/pi-multi-review`, `/pi-research` — leaving headroom under the 600s Claude Code Bash tool limit. Widen per-invocation for known-long runs: `CLAUDE_PRISM_TIMEOUT=180 ./call-codex.sh "40KB review prompt"` |
 
 By default, scripts defer to each CLI's built-in default model — no configuration needed. To pin a specific model:
 
 ```bash
 # Shell profile (~/.zshrc or ~/.bashrc)
-export GEMINI_MODEL="Gemini 3.5 Flash (Medium)"  # run `agy models` for full list
+export GEMINI_MODEL="Gemini 4 Neon (Medium)"  # names change; run `agy models` for the exact name
 export CODEX_MODEL="o3"
 
 # Or per-invocation via the -m flag
-~/.claude/scripts/call-gemini.sh -m "Gemini 3.5 Flash (Medium)" "your prompt"
+~/.claude/scripts/call-gemini.sh -m "Gemini 4 Neon (Medium)" "your prompt"
 ```
 
 ### Script Features
@@ -464,7 +463,7 @@ Both wrapper scripts support:
 | **Stdin piping** | `echo "code" \| call-gemini.sh "prompt"` for long inputs. Note: Gemini prompts (including appended stdin) are capped by size in bytes due to agy's command-line delivery: 120,000 bytes on Linux, 480,000 on macOS; Codex has no such limit (stdin pipe) |
 | **Model override** | `-m model-name` to use a different model |
 | **`--no-tools`** (Gemini only) | Prepends a line telling Gemini to work only from the prompt. agy runs headless, where a tool call that needs permission is auto-denied and the reply comes back empty (`EMPTY_OUTPUT`). Use it when the prompt already holds everything, e.g. a review with the full diff; `/pi-multi-review` passes it |
-| **Soft-timeout** (v0.14.0+) | Provider CLI calls capped at `CLAUDE_PRISM_TIMEOUT` seconds (default 110, range 1..3600). On exceed: rc=124, stderr sentinel, `soft_timeout` log event classified as SOFT_TIMEOUT by `analyze-log.sh` — fires *before* Claude Code's ~130s harness watchdog |
+| **Soft-timeout** (v0.14.0+) | Provider CLI calls capped at `CLAUDE_PRISM_TIMEOUT` seconds (default 110, range 1..3600). On exceed: rc=124, stderr sentinel, `soft_timeout` log event classified as SOFT_TIMEOUT by `analyze-log.sh` — fires *before* the caller (e.g. the Claude Code Bash tool timeout) silently kills the script. pi-* commands set `300` or `540`, under the 600s Bash tool limit |
 
 ### Customization
 
@@ -512,7 +511,7 @@ See [docs/cost.md](docs/cost.md) for per-command token consumption ranges and co
 
 **Q: The Gemini provider keeps timing out or responding very slowly?**
 
-Likely caused by Pro model rate limiting. Set `GEMINI_MODEL="Gemini 3.5 Flash (Medium)"` (run `agy models` for the exact name) — Flash is faster and scores higher on coding benchmarks. If the symptom is empty output rather than slowness, read the error first: the wrapper now relays agy's own explanation. The usual cause is a tool call that headless agy auto-denied because Gemini tried to run a command. Put what Gemini needs into the question instead of asking it to run anything (`/pi-multi-review` already tells it not to), and don't work around it with `--dangerously-skip-permissions`.
+If the default model is being rate-limited, pick another model from `agy models` and set it in `GEMINI_MODEL` (e.g. `GEMINI_MODEL="Gemini 4 Neon (Medium)"`; names change, so use the exact name `agy models` prints). If the symptom is empty output rather than slowness, read the error first: the wrapper now relays agy's own explanation. The usual cause is a tool call that headless agy auto-denied because Gemini tried to run a command. Put what Gemini needs into the question instead of asking it to run anything (`/pi-multi-review` already tells it not to), and don't work around it with `--dangerously-skip-permissions`.
 
 **Q: Can I use this with other Claude Code setups?**
 
