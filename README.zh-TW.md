@@ -120,13 +120,13 @@ claude-prism 不問 reviewer 有多確定，而是換另一個模型來查。在
 
 > **⚠️ 用個人 Google 帳號登入 `agy` 之前，請先看這段**
 >
-> Gemini 相關指令是以 subprocess 執行官方、未修改的 `agy`，用你自己的 Google 帳號登入；claude-prism 不讀取、也不轉送你的 OAuth token。即使如此，Google 的文件仍把這種用法列在 consumer plans（也就是個人 Google 帳號的方案，例如 Google AI Pro）的支援範圍之外（2026-10-26 查證）：
+> Gemini 相關指令是以 subprocess 執行官方、未修改的 `agy`（`agy -p`），用你自己的 Google 帳號登入；claude-prism 不讀取、也不轉送你的 OAuth token。Google 現行條款允許這種用法，個人方案（例如 Google AI Pro）也包含在內。下面兩個頁面是 Google 在 2026-11-28 到 2026-12-01 之間改寫的；改寫前的版本寫的是：在個人方案上把 `agy` 包進第三方 coding agent 不在支援範圍內，帳號可能被停權或終止（2026-12-01 查證）：
 >
-> - [Antigravity FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-in-third-party-coding-agents-or-automate-account-switching)：*"Antigravity CLI headless mode (agy -p) is intended for direct scripting and CI workflows. Wrapping agy inside third-party coding agents or applications, or automating account rotation, is not supported under consumer plans."* 驅動 claude-prism 的 Claude Code，就是第三方 coding agent。
-> - [Antigravity 附加服務條款](https://antigravity.google/terms)第 6 條：*"This includes, but is not limited to, using the Service in connection with products not provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with Antigravity OAuth) is a breach of this Agreement. Such actions may be grounds for suspension or termination of your Antigravity and/or Gemini CLI accounts."*
-> - FAQ [點名 Claude Code 的那一條](https://antigravity.google/docs/faq#why-cant-i-use-third-party-software-such-as-claude-code-openclaw-or-opencode-with-my-antigravity-login)，建議第三方 coding agent 改用 Gemini Enterprise 或 Google AI Studio 的 API key。
+> - [Antigravity FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts)：*"Yes, running the unmodified Antigravity CLI in headless mode (agy -p)—including calling it as a tool or subagent from another harness—is permitted under our Terms of Service. However, repurposing the Antigravity harness as a raw model proxy for an external agent loop or sharing, pooling, or reselling individual entitlements across multiple users is not permitted."*
+> - [Antigravity 附加服務條款](https://antigravity.google/terms)第 6 條仍禁止三件事：把 OAuth token 這類 Antigravity 憑證拿到官方 runtime 以外使用；修改或繞過 runtime，或 *"repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend"*；多人共用、合併或轉售額度。違反的後果是：*"Violations may result in suspension of your Antigravity access with an appeal path for re-enablement. This will have no impact on your broader Google account."*
+> - FAQ [點名 Claude Code 的那一條](https://antigravity.google/docs/faq#can-i-use-third-party-software-such-as-claude-code-openclaw-or-opencode-with-my-antigravity-account)列的是同樣的限制；它建議改用 Google AI Studio 或 Gemini Enterprise Agent Platform 的 Gemini API key，只針對第三方 coding agent 不經過 Antigravity、直接連 Gemini 模型的情況（原文 *"directly to Gemini models outside Antigravity"*）。
 >
-> 所以在個人方案上跑 Gemini 指令，可能導致 Antigravity 帳號被停權或終止。互動式的 Gemini 指令目前只支援 `agy` 登入；只有 `ci-review.sh` 是用 `GEMINI_API_KEY` 直接呼叫 Gemini API。不想承擔這個風險，就不要安裝 `agy`：`/pi-ask-codex` 和 `/pi-multi-review --codex-only` 只靠 Codex 就能跑。
+> claude-prism 不碰你的憑證，也不修改 `agy`：每次呼叫 Gemini，都是把一個 prompt 交給 `agy -p`，由 agy 自己的 agent 產生回答。條款沒有定義什麼叫「raw model proxy」，某種用法有沒有越線由 Google 判斷；條款寫的後果是暫停 Antigravity 存取，可以申訴恢復。連這點風險都不想承擔，就不要安裝 `agy`：`/pi-ask-codex` 和 `/pi-multi-review --codex-only` 只靠 Codex 就能跑。`ci-review.sh` 是用 `GEMINI_API_KEY` 直接呼叫 Gemini API，不經過 `agy`。
 
 ### 安裝
 
