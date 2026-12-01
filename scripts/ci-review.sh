@@ -293,6 +293,12 @@ $DIFF
 === END DIFF DATA ==="
 
 # --- API call functions ---
+# A body that is not JSON (an HTML error page from a proxy or gateway, say)
+# makes jq exit non-zero. Under set -e a failed `text=$(... | jq ...)` used to
+# end the function right there, before it printed ERROR:, and the collector
+# counted the empty result as a review: CI went green on a review that never
+# happened (GH #45). Each function checks the body with `jq empty` first, and
+# its extractions fall back to "" instead of aborting.
 
 call_gemini_api() {
     local prompt="$1"
@@ -311,11 +317,15 @@ call_gemini_api() {
         echo "ERROR: Gemini API call failed (curl exit $rc)"
         return 1
     fi
+    if ! jq empty <<< "$response" 2>/dev/null; then
+        echo "ERROR: Gemini returned a non-JSON response (${#response} bytes)"
+        return 1
+    fi
     local text
-    text=$(echo "$response" | jq -r '.candidates[0].content.parts[0].text // empty' 2>/dev/null)
+    text=$(echo "$response" | jq -r '.candidates[0].content.parts[0].text // empty' 2>/dev/null) || text=""
     if [[ -z "$text" ]]; then
         local error
-        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null)
+        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null) || error=""
         echo "ERROR: Gemini returned no content${error:+: $error}"
         return 1
     fi
@@ -340,11 +350,15 @@ call_openai_api() {
         echo "ERROR: OpenAI API call failed (curl exit $rc)"
         return 1
     fi
+    if ! jq empty <<< "$response" 2>/dev/null; then
+        echo "ERROR: OpenAI returned a non-JSON response (${#response} bytes)"
+        return 1
+    fi
     local text
-    text=$(echo "$response" | jq -r '.choices[0].message.content // empty' 2>/dev/null)
+    text=$(echo "$response" | jq -r '.choices[0].message.content // empty' 2>/dev/null) || text=""
     if [[ -z "$text" ]]; then
         local error
-        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null)
+        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null) || error=""
         echo "ERROR: OpenAI returned no content${error:+: $error}"
         return 1
     fi
@@ -370,11 +384,15 @@ call_claude_api() {
         echo "ERROR: Anthropic API call failed (curl exit $rc)"
         return 1
     fi
+    if ! jq empty <<< "$response" 2>/dev/null; then
+        echo "ERROR: Claude returned a non-JSON response (${#response} bytes)"
+        return 1
+    fi
     local text
-    text=$(echo "$response" | jq -r '.content[0].text // empty' 2>/dev/null)
+    text=$(echo "$response" | jq -r '.content[0].text // empty' 2>/dev/null) || text=""
     if [[ -z "$text" ]]; then
         local error
-        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null)
+        error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null) || error=""
         echo "ERROR: Claude returned no content${error:+: $error}"
         return 1
     fi
@@ -406,12 +424,17 @@ for pid in "${PIDS[@]}"; do
 done
 
 # --- Collect results ---
+# Only a non-empty result that does not start with ERROR: counts as a reply.
+# A job that printed nothing, or only whitespace, reviewed nothing (GH #45).
 GEMINI_RESULT=""
 OPENAI_RESULT=""
 RESPONDED=()
 
 if [[ -f "$TMPDIR_REVIEW/gemini.txt" ]]; then
     GEMINI_RESULT=$(< "$TMPDIR_REVIEW/gemini.txt")
+    if [[ ! "$GEMINI_RESULT" =~ [^[:space:]] ]]; then
+        GEMINI_RESULT="ERROR: Gemini returned an empty result"
+    fi
     if [[ "$GEMINI_RESULT" != ERROR:* ]]; then
         RESPONDED+=(gemini)
         _log INFO "gemini success response_len=${#GEMINI_RESULT}"
@@ -423,6 +446,9 @@ fi
 
 if [[ -f "$TMPDIR_REVIEW/openai.txt" ]]; then
     OPENAI_RESULT=$(< "$TMPDIR_REVIEW/openai.txt")
+    if [[ ! "$OPENAI_RESULT" =~ [^[:space:]] ]]; then
+        OPENAI_RESULT="ERROR: OpenAI returned an empty result"
+    fi
     if [[ "$OPENAI_RESULT" != ERROR:* ]]; then
         RESPONDED+=(openai)
         _log INFO "openai success response_len=${#OPENAI_RESULT}"

@@ -1545,6 +1545,78 @@ else
     fail "T29.2 pi-code-review.md still shipped, or a command still mentions it: $(grep -rl 'pi-code-review' "$SCRIPT_DIR/commands/" | tr '\n' ' ')"
 fi
 
+# ─── Test 30: ci-review.sh treats a non-JSON provider body as a failure (GH #45) ───
+# A proxy or gateway can answer with an HTML error page. jq exits non-zero on
+# it; under set -e that ended call_*_api before it printed ERROR:, and the
+# collector counted the empty result as a review, so CI went green on a review
+# that never happened. A stub curl first on PATH answers every request, so
+# nothing leaves the machine: the keys are placeholders, and any real key in
+# the caller's environment is unset before ci-review.sh starts.
+echo ""
+echo "30. ci-review.sh non-JSON provider response..."
+
+T30_DIR=$(mktemp -d); T13_LOGDIRS+=("$T30_DIR")
+mkdir -p "$T30_DIR/stub-html" "$T30_DIR/stub-json"
+cat > "$T30_DIR/stub-html/curl" <<'T30HTML'
+#!/bin/sh
+printf '<html><body><h1>502 Bad Gateway</h1></body></html>'
+T30HTML
+cat > "$T30_DIR/stub-json/curl" <<'T30JSON'
+#!/bin/sh
+printf '{"candidates":[{"content":{"parts":[{"text":"T30-STUB-REVIEW"}]}}]}'
+T30JSON
+chmod +x "$T30_DIR/stub-html/curl" "$T30_DIR/stub-json/curl"
+printf 'diff --git a/x b/x\n+echo hi\n' > "$T30_DIR/d.diff"
+
+# Runs from the case dir, so no CLAUDE.md from the repo is read as a guideline.
+_t30_run() {  # $1 = case dir, $2 = stub dir; remaining args: NAME=value assignments
+    local ld="$1" stub="$2"; shift 2
+    mkdir -p "$ld"
+    (cd "$ld" && env -u GEMINI_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u GEMINI_MODEL \
+        -u GH_TOKEN -u GITHUB_TOKEN PATH="$stub:$PATH" HOME="$ld" MULTI_AI_LOG_DIR="$ld" "$@" \
+        "$SCRIPT_DIR/scripts/ci-review.sh" --diff "$T30_DIR/d.diff" > "$ld/out" 2> "$ld/err" < /dev/null)
+}
+
+if ! command -v jq &>/dev/null; then
+    skip "T30.1-T30.3 jq not installed — ci-review.sh requires it"
+else
+    # T30.1 Gemini and OpenAI both get an HTML page, no Claude key: both are
+    # failures, nothing is posted as a review, rc=1.
+    T30_LD1="$T30_DIR/c1"
+    set +e; _t30_run "$T30_LD1" "$T30_DIR/stub-html" GEMINI_API_KEY=placeholder OPENAI_API_KEY=placeholder; T30_RC1=$?; set -e
+    if [[ $T30_RC1 -eq 1 ]] && grep -q "no providers returned results" "$T30_LD1/err" && \
+       grep -q "gemini failed: ERROR: Gemini returned a non-JSON response" "$T30_LD1/multi-ai.log" && \
+       grep -q "openai failed: ERROR: OpenAI returned a non-JSON response" "$T30_LD1/multi-ai.log" && \
+       ! grep -q "success response_len" "$T30_LD1/multi-ai.log"; then
+        pass "T30.1 HTML body from Gemini and OpenAI → both failed, rc=1, no empty review"
+    else
+        fail "T30.1 non-JSON body: expected rc=1 + 'no providers returned results' + two non-JSON failures in the log, got rc=$T30_RC1; err=$(head -c 300 "$T30_LD1/err" 2>/dev/null); log=$(grep -E 'failed|success' "$T30_LD1/multi-ai.log" 2>/dev/null | head -3 | tr '\n' ' ')"
+    fi
+
+    # T30.2 with a Claude key too: Claude's solo fallback gets the same page,
+    # so the run ends in "all providers failed" instead of a green check.
+    T30_LD2="$T30_DIR/c2"
+    set +e; _t30_run "$T30_LD2" "$T30_DIR/stub-html" GEMINI_API_KEY=placeholder OPENAI_API_KEY=placeholder ANTHROPIC_API_KEY=placeholder; T30_RC2=$?; set -e
+    if [[ $T30_RC2 -eq 1 ]] && grep -q "all providers failed" "$T30_LD2/err" && \
+       ! grep -q "AI Code Review" "$T30_LD2/out" && \
+       ! grep -q "success response_len" "$T30_LD2/multi-ai.log"; then
+        pass "T30.2 HTML body from all three providers → 'all providers failed', rc=1"
+    else
+        fail "T30.2 non-JSON body with Claude: expected rc=1 + 'all providers failed' + no review on stdout, got rc=$T30_RC2; err=$(head -c 300 "$T30_LD2/err" 2>/dev/null)"
+    fi
+
+    # T30.3 a well-formed Gemini reply still counts as a review (the new checks
+    # reject only bad bodies).
+    T30_LD3="$T30_DIR/c3"
+    set +e; _t30_run "$T30_LD3" "$T30_DIR/stub-json" GEMINI_API_KEY=placeholder; T30_RC3=$?; set -e
+    if [[ $T30_RC3 -eq 0 ]] && grep -q "T30-STUB-REVIEW" "$T30_LD3/out" && \
+       grep -q "gemini success response_len=" "$T30_LD3/multi-ai.log"; then
+        pass "T30.3 well-formed Gemini JSON → review posted, rc=0"
+    else
+        fail "T30.3 JSON body: expected rc=0 + the stub's text on stdout + a gemini success log line, got rc=$T30_RC3; err=$(head -c 300 "$T30_LD3/err" 2>/dev/null)"
+    fi
+fi
+
 # ─── Summary ───
 echo ""
 echo "─────────────────────────────────────────"
