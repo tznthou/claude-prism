@@ -5,11 +5,16 @@
 #   usage-summary.sh --week       # last 7 days
 #   usage-summary.sh --all        # all time
 #   usage-summary.sh --date 2026-02-24  # specific date
+#
+# Reads every log under $LOG_DIR, not just the current month (v0.14.4+ rotates
+# monthly): multi-ai-archive-pre-rotation.log, multi-ai.log when it is still a
+# pre-rotation regular file (skipped when it is the "latest" symlink, which
+# points at a monthly file already read), and multi-ai-YYYY-MM.log for the
+# months the range can touch. Lines are still filtered by date afterwards.
 
 set -euo pipefail
 
 LOG_DIR="${MULTI_AI_LOG_DIR:-$HOME/.claude/logs}"
-LOG_FILE="$LOG_DIR/multi-ai.log"
 
 # --- Colors ---
 CYAN='\033[0;36m'
@@ -31,12 +36,6 @@ case "${1:-}" in
     "")       RANGE="today" ;;
     *)        echo "Usage: usage-summary.sh [--week|--all|--date YYYY-MM-DD]" >&2; exit 1 ;;
 esac
-
-if [[ ! -f "$LOG_FILE" ]]; then
-    echo "No log file found at $LOG_FILE"
-    echo "Run some commands first (/pi-ask-codex, /pi-ask-gemini, /pi-multi-review, etc.)"
-    exit 0
-fi
 
 # --- Build date filter ---
 case "$RANGE" in
@@ -64,20 +63,84 @@ case "$RANGE" in
         ;;
 esac
 
+# --- Collect log files ---
+# Write side (call-codex.sh / call-gemini.sh, v0.14.4+): multi-ai-YYYY-MM.log
+# per month, multi-ai.log = symlink to the current month, and the old
+# un-rotated log moved once to multi-ai-archive-pre-rotation.log.
+# Picking files only narrows the scan; every line is still filtered by date.
+# bash 3.2 + set -u: never expand an empty array, so count with LOG_COUNT.
+LOG_FILES=()
+LOG_COUNT=0
+
+# 1. Pre-rotation archive (months unknown → read for every range).
+ARCHIVE_FILE="$LOG_DIR/multi-ai-archive-pre-rotation.log"
+if [[ -f "$ARCHIVE_FILE" ]]; then
+    LOG_FILES+=("$ARCHIVE_FILE")
+    LOG_COUNT=$((LOG_COUNT + 1))
+fi
+
+# 2. multi-ai.log only while it is a regular file (not yet rotated). As a
+#    symlink it points at a monthly file read in step 3 → would double count.
+LATEST_FILE="$LOG_DIR/multi-ai.log"
+if [[ -f "$LATEST_FILE" && ! -L "$LATEST_FILE" ]]; then
+    LOG_FILES+=("$LATEST_FILE")
+    LOG_COUNT=$((LOG_COUNT + 1))
+fi
+
+# 3. Monthly files. Strict YYYY-MM glob so the archive above is not matched
+#    again (multi-ai-*.log would). Glob expansion is sorted by name.
+MONTH_EQ=""
+MONTH_MIN=""
+case "$RANGE" in
+    today) MONTH_EQ="${DATE_PREFIX:0:7}" ;;
+    date)  MONTH_EQ="${FILTER_DATE:0:7}" ;;
+    week)  MONTH_MIN="${WEEK_AGO:0:7}" ;;
+    all)   ;;
+esac
+for f in "$LOG_DIR"/multi-ai-[0-9][0-9][0-9][0-9]-[0-9][0-9].log; do
+    # No match leaves the literal pattern; skip it (no nullglob).
+    [[ -f "$f" ]] || continue
+    month="${f##*/}"
+    month="${month#multi-ai-}"
+    month="${month%.log}"
+    if [[ -n "$MONTH_EQ" && "$month" != "$MONTH_EQ" ]]; then
+        continue
+    fi
+    if [[ -n "$MONTH_MIN" && "$month" < "$MONTH_MIN" ]]; then
+        continue
+    fi
+    LOG_FILES+=("$f")
+    LOG_COUNT=$((LOG_COUNT + 1))
+done
+
+if [[ $LOG_COUNT -eq 0 ]]; then
+    echo "No log files found in $LOG_DIR"
+    echo "Run some commands first (/pi-ask-codex, /pi-ask-gemini, /pi-multi-review, etc.)"
+    exit 0
+fi
+
 # --- Filter log lines ---
+# LOG_FILES is non-empty from here on. `awk 1` concatenates the files and
+# ends each one with a newline, so a file missing its final newline cannot
+# glue its last line onto the next file's first line.
 if [[ "$RANGE" == "week" ]]; then
     # For week range, filter by comparing dates
-    LINES=$(while IFS= read -r line; do
+    LINES=$(awk 1 "${LOG_FILES[@]}" | while IFS= read -r line; do
         line_date="${line:0:10}"
         if [[ ! "$line_date" < "$WEEK_AGO" ]]; then
             echo "$line"
         fi
-    done < "$LOG_FILE")
+    done)
 elif [[ -n "$DATE_PREFIX" ]]; then
-    LINES=$(grep "^$DATE_PREFIX" "$LOG_FILE" || true)
+    LINES=$(grep -h "^$DATE_PREFIX" "${LOG_FILES[@]}" || true)
 else
-    LINES=$(cat "$LOG_FILE")
+    LINES=$(awk 1 "${LOG_FILES[@]}")
 fi
+
+LOG_NAMES=""
+for f in "${LOG_FILES[@]}"; do
+    LOG_NAMES="$LOG_NAMES ${f##*/}"
+done
 
 if [[ -z "$LINES" ]]; then
     echo "No log entries for: $LABEL"
@@ -142,4 +205,4 @@ echo ""
 echo -e "Estimated tokens ${DIM}(~4 chars/token, rough)${NC}:"
 echo "  ~$(fmt "$(est_tokens $TOTAL_PROMPT)") input + ~$(fmt "$(est_tokens $TOTAL_RESP)") output = ~$(fmt "$(est_tokens $((TOTAL_PROMPT + TOTAL_RESP)))") total"
 echo ""
-echo -e "${DIM}Log: $LOG_FILE${NC}"
+echo -e "${DIM}Log files (${LOG_COUNT}):${LOG_NAMES}${NC}"
