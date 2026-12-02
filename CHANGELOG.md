@@ -31,6 +31,10 @@ All notable changes to this project will be documented in this file.
 
 - **The default log follows `MULTI_AI_LOG_DIR`** (#49) — with no argument, `analyze-log.sh` always read `~/.claude/logs/multi-ai.log`, while the wrappers write to `MULTI_AI_LOG_DIR` when it is set, so it analyzed a different log or reported "log file not found". It now reads `$MULTI_AI_LOG_DIR/multi-ai.log`, falling back to `~/.claude/logs` when the variable is unset; an explicit path still wins.
 
+#### Fixed (`usage-summary.sh`)
+
+- **`--all` counts every month, not just the current one** (#44) — since monthly log rotation (v0.14.4), `multi-ai.log` is a symlink to the current month's `multi-ai-YYYY-MM.log`, and `usage-summary.sh` read only that symlink, so "All time" totals covered the current month alone and `--week` missed last month's days early in a month. It now reads every `multi-ai-YYYY-MM.log` the range can touch, plus `multi-ai-archive-pre-rotation.log` and a `multi-ai.log` that is still a regular file; the symlink itself is skipped so the current month is not counted twice. The last line lists the files read (`Log files (N): …`). Smoke T32 covers the layouts and ranges with synthetic logs.
+
 #### Changed (tests and docs)
 
 - Smoke T20.3: an earlier install's `pi-fact-check.md` is removed on upgrade, with the reason printed; T20.2 also checks that a fresh install says nothing about it.

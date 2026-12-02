@@ -1670,6 +1670,112 @@ else
     fail "T31.3 expected rc=0 and the HOME log (pid 3102), got rc=$T31_RC3: $(head -c 300 <<< "$T31_OUT3")"
 fi
 
+# ─── Test 32: usage-summary.sh reads every monthly log (GH #44) ───
+# Since v0.14.4 the wrappers write multi-ai-YYYY-MM.log and keep multi-ai.log
+# as a symlink to the current month, so reading only multi-ai.log made --all
+# count the current month alone. usage-summary.sh must read the pre-rotation
+# archive, a plain (never rotated) multi-ai.log, and the monthly files picked
+# by range, and must skip multi-ai.log when it is a symlink so the current
+# month is not counted twice. Synthetic log lines only; HOME points at a
+# scratch dir so the real ~/.claude/logs is never read.
+echo ""
+echo "32. usage-summary.sh reads every monthly log..."
+
+T32_ROOT=$(mktemp -d); T13_LOGDIRS+=("$T32_ROOT")
+mkdir -p "$T32_ROOT/home" "$T32_ROOT/c1" "$T32_ROOT/c2" "$T32_ROOT/c3" "$T32_ROOT/c5" "$T32_ROOT/c6"
+
+# _t32_run <log dir> <args...>: sets T32_OUT and T32_RC.
+_t32_run() {
+    local ld="$1"; shift
+    T32_RC=0
+    T32_OUT=$(HOME="$T32_ROOT/home" MULTI_AI_LOG_DIR="$ld" \
+        bash "$SCRIPT_DIR/scripts/usage-summary.sh" "$@" 2>&1) || T32_RC=$?
+}
+# _t32_calls <output>: prints the Calls column of the Codex row (empty if absent).
+_t32_calls() {
+    { grep '^Codex ' <<< "$1" || true; } | awk '{print $2}'
+}
+
+# Case 1 layout: two monthly files plus multi-ai.log -> current month symlink.
+printf '%s\n' "2026-10-20T10:00:00Z [codex] [INFO] prompt_len=100" > "$T32_ROOT/c1/multi-ai-2026-10.log"
+printf '%s\n' "2026-11-02T10:00:00Z [codex] [INFO] prompt_len=100" > "$T32_ROOT/c1/multi-ai-2026-11.log"
+ln -s multi-ai-2026-11.log "$T32_ROOT/c1/multi-ai.log"
+
+_t32_run "$T32_ROOT/c1" --all
+T32_OUT1="$T32_OUT"; T32_RC1="$T32_RC"; T32_N=$(_t32_calls "$T32_OUT1")
+if [[ $T32_RC1 -eq 0 && "$T32_N" == "2" ]]; then
+    pass "T32.1 --all counts every monthly file once (symlink not double-counted)"
+else
+    fail "T32.1 expected rc=0 and Codex Calls=2 (1 = older month missed, 3 = symlink counted twice), got rc=$T32_RC1 calls='$T32_N': $(head -c 300 <<< "$T32_OUT1")"
+fi
+
+# Case 2: pre-rotation archive + one monthly file + symlink.
+printf '%s\n' "2026-09-15T10:00:00Z [codex] [INFO] prompt_len=100" > "$T32_ROOT/c2/multi-ai-archive-pre-rotation.log"
+printf '%s\n' "2026-11-02T10:00:00Z [codex] [INFO] prompt_len=100" > "$T32_ROOT/c2/multi-ai-2026-11.log"
+ln -s multi-ai-2026-11.log "$T32_ROOT/c2/multi-ai.log"
+
+_t32_run "$T32_ROOT/c2" --all; T32_N=$(_t32_calls "$T32_OUT")
+if [[ $T32_RC -eq 0 && "$T32_N" == "2" ]]; then
+    pass "T32.2 --all includes multi-ai-archive-pre-rotation.log"
+else
+    fail "T32.2 expected rc=0 and Codex Calls=2 (archive + month), got rc=$T32_RC calls='$T32_N': $(head -c 300 <<< "$T32_OUT")"
+fi
+
+# Case 3: never rotated — multi-ai.log is a regular file, no monthly files.
+printf '%s\n' \
+    "2026-09-15T10:00:00Z [codex] [INFO] prompt_len=100" \
+    "2026-09-16T10:00:00Z [codex] [INFO] prompt_len=100" > "$T32_ROOT/c3/multi-ai.log"
+
+_t32_run "$T32_ROOT/c3" --all; T32_N=$(_t32_calls "$T32_OUT")
+if [[ $T32_RC -eq 0 && "$T32_N" == "2" ]]; then
+    pass "T32.3 --all reads a plain (not yet rotated) multi-ai.log"
+else
+    fail "T32.3 expected rc=0 and Codex Calls=2 from the plain multi-ai.log, got rc=$T32_RC calls='$T32_N': $(head -c 300 <<< "$T32_OUT")"
+fi
+
+# Case 4: --date picks the matching month, including an older one.
+_t32_run "$T32_ROOT/c1" --date 2026-10-20; T32_RC4A="$T32_RC"; T32_N4A=$(_t32_calls "$T32_OUT"); T32_OUT4A="$T32_OUT"
+_t32_run "$T32_ROOT/c1" --date 2026-11-02; T32_RC4B="$T32_RC"; T32_N4B=$(_t32_calls "$T32_OUT"); T32_OUT4B="$T32_OUT"
+if [[ $T32_RC4A -eq 0 && "$T32_N4A" == "1" && $T32_RC4B -eq 0 && "$T32_N4B" == "1" ]]; then
+    pass "T32.4 --date reads the matching month (older month and current month)"
+else
+    fail "T32.4 expected rc=0 and Codex Calls=1 for both dates, got 2026-10-20 rc=$T32_RC4A calls='$T32_N4A', 2026-11-02 rc=$T32_RC4B calls='$T32_N4B': $(head -c 200 <<< "$T32_OUT4A") | $(head -c 200 <<< "$T32_OUT4B")"
+fi
+
+# Case 5: --week. Dates are relative to today (UTC); same macOS/GNU fallback
+# as usage-summary.sh. Each line goes into the file for its own month.
+if date -v-2d &>/dev/null; then
+    T32_D2=$(date -u -v-2d +%Y-%m-%d)
+    T32_D40=$(date -u -v-40d +%Y-%m-%d)
+else
+    T32_D2=$(date -u -d '2 days ago' +%Y-%m-%d)
+    T32_D40=$(date -u -d '40 days ago' +%Y-%m-%d)
+fi
+printf '%s\n' "${T32_D2}T10:00:00Z [codex] [INFO] prompt_len=100" >> "$T32_ROOT/c5/multi-ai-${T32_D2:0:7}.log"
+printf '%s\n' "${T32_D40}T10:00:00Z [codex] [INFO] prompt_len=100" >> "$T32_ROOT/c5/multi-ai-${T32_D40:0:7}.log"
+
+_t32_run "$T32_ROOT/c5" --week; T32_N=$(_t32_calls "$T32_OUT")
+if [[ $T32_RC -eq 0 && "$T32_N" == "1" ]]; then
+    pass "T32.5 --week counts the 2-days-ago line and not the 40-days-ago line"
+else
+    fail "T32.5 expected rc=0 and Codex Calls=1 (lines on $T32_D2 and $T32_D40), got rc=$T32_RC calls='$T32_N': $(head -c 300 <<< "$T32_OUT")"
+fi
+
+# Case 6: no log files at all.
+_t32_run "$T32_ROOT/c6" --all
+if [[ $T32_RC -eq 0 ]] && grep -q 'No log files found' <<< "$T32_OUT"; then
+    pass "T32.6 empty log dir prints 'No log files found' and exits 0"
+else
+    fail "T32.6 expected rc=0 and 'No log files found', got rc=$T32_RC: $(head -c 300 <<< "$T32_OUT")"
+fi
+
+# Case 7: the footer lists the files actually read (case 1: two monthly files).
+if [[ $T32_RC1 -eq 0 ]] && grep -qF 'Log files (2):' <<< "$T32_OUT1"; then
+    pass "T32.7 footer reports 'Log files (2):' for the case 1 layout"
+else
+    fail "T32.7 expected 'Log files (2):' in the case 1 --all output, got rc=$T32_RC1: $(tail -c 300 <<< "$T32_OUT1")"
+fi
+
 # ─── Summary ───
 echo ""
 echo "─────────────────────────────────────────"
