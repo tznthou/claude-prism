@@ -1078,6 +1078,9 @@ fi
 # /pi-ui-review was retired in v0.17.0, /pi-fact-check in v0.19.0. Runs the
 # real install.sh with HOME in a temp dir; nothing under the real ~/.claude is
 # touched.
+# A file listed in checksums.sha256 (scripts/, commands/, install.sh,
+# uninstall.sh) that changed without a regenerated manifest turns every T20
+# red: install.sh fails its integrity check and exits 1 before cleanup runs.
 echo ""
 echo "20. Retired command cleanup on upgrade..."
 
