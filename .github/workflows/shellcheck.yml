@@ -2,6 +2,9 @@
 #
 # Runs on every PR and push to main.
 # Catches common shell scripting bugs, security issues, and style problems.
+# The ShellCheck version is pinned on purpose so an upstream "stable" bump
+# cannot turn unrelated PRs red. When bumping it, update your local
+# shellcheck too and fix any new warnings in the same change.
 
 name: ShellCheck
 
@@ -29,3 +32,4 @@ jobs:
         with:
           scandir: '.'
           severity: warning
+          version: v0.12.0
