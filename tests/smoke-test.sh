@@ -19,6 +19,27 @@ pass() { echo -e "  ${GREEN}PASS${NC} $*"; PASS=$((PASS + 1)); }
 fail() { echo -e "  ${RED}FAIL${NC} $*"; FAIL=$((FAIL + 1)); }
 skip() { echo -e "  ${YELLOW}SKIP${NC} $*"; SKIP=$((SKIP + 1)); }
 
+# Log isolation: wrappers write to ${MULTI_AI_LOG_DIR:-$HOME/.claude/logs}, even
+# on --dry-run. If the caller did not set it (CI does), point it at a private
+# temp dir so tests without their own MULTI_AI_LOG_DIR prefix (Test 4/5, 8, 11,
+# 12) never touch the real log. Only this self-created dir is removed on exit;
+# a caller-supplied dir is left alone.
+#
+# T13_LOGDIRS collects every per-test temp dir (Test 6 onward) and is
+# initialized here, before any test appends to it, so nothing added early is
+# lost. The EXIT trap below is set unconditionally and removes both
+# SMOKE_OWN_LOG_DIR (empty when the caller supplied MULTI_AI_LOG_DIR) and
+# T13_LOGDIRS, covering an abort before Test 12. Test 12 replaces it with
+# _t12_t13_cleanup, which removes the same dirs plus its own.
+# Bash 3.2 + set -u: ${arr[@]+"${arr[@]}"} is the empty-array-safe expansion.
+SMOKE_OWN_LOG_DIR=""
+T13_LOGDIRS=()
+if [[ -z "${MULTI_AI_LOG_DIR:-}" ]]; then
+    SMOKE_OWN_LOG_DIR=$(mktemp -d)
+    export MULTI_AI_LOG_DIR="$SMOKE_OWN_LOG_DIR"
+fi
+trap 'rm -rf ${SMOKE_OWN_LOG_DIR:+"$SMOKE_OWN_LOG_DIR"} ${T13_LOGDIRS[@]+"${T13_LOGDIRS[@]}"}' EXIT
+
 echo ""
 echo "╔══════════════════════════════════════════╗"
 echo "║   claude-prism smoke test                ║"
@@ -291,14 +312,18 @@ echo "12. Stdin regression..."
 STDIN_FIXTURE_DIR=$(mktemp -d)
 STDIN_CODEX_REPO=$(mktemp -d)
 T13_DIR=""
-T13_LOGDIRS=()
+# T13_LOGDIRS is initialized at the top of the file (log isolation block) and
+# already holds Test 6's dir by now; do not reset it here.
 # shellcheck disable=SC2329  # invoked via trap
 _t12_t13_cleanup() {
     # Bash 3.2 + set -u: "${arr[@]}" on empty array aborts. ${arr[@]+"${arr[@]}"}
     # is the standard empty-array-safe guard (same shape as ${T13_DIR:+...}).
-    # Relevant if EXIT trap fires after Test 12 but before T13 has populated the array.
-    rm -rf "$STDIN_FIXTURE_DIR" "$STDIN_CODEX_REPO" ${T13_DIR:+"$T13_DIR"} ${T13_LOGDIRS[@]+"${T13_LOGDIRS[@]}"}
+    # SMOKE_OWN_LOG_DIR is empty when the caller supplied MULTI_AI_LOG_DIR.
+    rm -rf "$STDIN_FIXTURE_DIR" "$STDIN_CODEX_REPO" ${T13_DIR:+"$T13_DIR"} ${T13_LOGDIRS[@]+"${T13_LOGDIRS[@]}"} \
+        ${SMOKE_OWN_LOG_DIR:+"$SMOKE_OWN_LOG_DIR"}
 }
+# Replaces the log-isolation EXIT trap set near the top (one EXIT handler only);
+# that trap's SMOKE_OWN_LOG_DIR and T13_LOGDIRS cleanup is carried over above.
 trap _t12_t13_cleanup EXIT
 
 STDIN_FIXTURE="$STDIN_FIXTURE_DIR/fixture.txt"
