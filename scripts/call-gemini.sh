@@ -578,7 +578,7 @@ fi
 # Dual-condition fingerprint: first-line prefix AND an OAuth URL in the body.
 # Either alone is forgeable/mis-matchable (a model answer could start with the
 # same sentence); together they only match agy's actual login transcript.
-if head -1 "$OUT_TMP" | grep -q '^Authentication required\.' \
+if grep -q '^Authentication required\.' <<< "$(head -1 "$OUT_TMP")" \
    && grep -q 'accounts\.google\.com/o/oauth2' "$OUT_TMP"; then
     _log ERROR "agy call failed (AUTH_ERROR: rc=0 with OAuth prompt — not logged in)"
     echo "Error: AUTH_ERROR: agy is not authenticated. Run agy interactively to log in." >&2

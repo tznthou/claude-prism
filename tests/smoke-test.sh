@@ -93,7 +93,7 @@ echo "4. Dry run tests..."
 
 # Gemini dry run
 DRY_GEMINI=$("$SCRIPT_DIR/scripts/call-gemini.sh" --dry-run "hello" 2>&1) || true
-if echo "$DRY_GEMINI" | grep -q "\[DRY RUN\]"; then
+if grep -q "\[DRY RUN\]" <<< "$DRY_GEMINI"; then
     pass "call-gemini.sh --dry-run works"
 else
     fail "call-gemini.sh --dry-run unexpected output: $DRY_GEMINI"
@@ -104,7 +104,7 @@ TEMP_REPO=$(mktemp -d)
 git -C "$TEMP_REPO" init -q
 DRY_CODEX=$(cd "$TEMP_REPO" && "$SCRIPT_DIR/scripts/call-codex.sh" --dry-run "hello" 2>&1) || true
 rm -rf "$TEMP_REPO"
-if echo "$DRY_CODEX" | grep -q "\[DRY RUN\]"; then
+if grep -q "\[DRY RUN\]" <<< "$DRY_CODEX"; then
     pass "call-codex.sh --dry-run works"
 else
     fail "call-codex.sh --dry-run unexpected output: $DRY_CODEX"
@@ -152,7 +152,7 @@ chmod +x "$T6_FAKE"
 MULTI_AI_LOG_DIR="$T6_LD" CODEX_BIN="$T6_FAKE" \
     "$SCRIPT_DIR/scripts/call-codex.sh" "q" > /dev/null 2>&1 || true
 SUMMARY_OUT=$(MULTI_AI_LOG_DIR="$T6_LD" "$SCRIPT_DIR/scripts/usage-summary.sh" --all 2>&1) || true
-if echo "$SUMMARY_OUT" | grep -q "Provider"; then
+if grep -q "Provider" <<< "$SUMMARY_OUT"; then
     pass "usage-summary.sh --all produces output"
 else
     fail "usage-summary.sh unexpected output: $SUMMARY_OUT"
@@ -198,7 +198,7 @@ fi
 
 # No input and no API keys → error
 NO_INPUT_RESULT=$("$SCRIPT_DIR/scripts/ci-review.sh" 2>&1 || true)
-if echo "$NO_INPUT_RESULT" | grep -qi "error"; then
+if grep -qi "error" <<< "$NO_INPUT_RESULT"; then
     pass "ci-review.sh reports error when no input provided"
 else
     fail "ci-review.sh no-input error handling unexpected: $NO_INPUT_RESULT"
@@ -276,7 +276,7 @@ if command -v codex &>/dev/null || [[ -x "$HOME/.npm-global/bin/codex" ]]; then
     TEMP_DIR=$(mktemp -d)
     NO_GIT_RESULT=$(cd "$TEMP_DIR" && "$SCRIPT_DIR/scripts/call-codex.sh" --dry-run "test" 2>&1 || true)
     rm -rf "$TEMP_DIR"
-    if echo "$NO_GIT_RESULT" | grep -q -- "--skip-git-repo-check"; then
+    if grep -q -- "--skip-git-repo-check" <<< "$NO_GIT_RESULT"; then
         pass "call-codex.sh passes --skip-git-repo-check outside git repo"
     else
         fail "call-codex.sh no-git --skip-git-repo-check missing: $NO_GIT_RESULT"
@@ -287,7 +287,7 @@ if command -v codex &>/dev/null || [[ -x "$HOME/.npm-global/bin/codex" ]]; then
     # silently breaking the wrapper. Extracts both sides and asserts subset.
     WRAPPER_SANDBOX=$(echo "$NO_GIT_RESULT" | grep -oE -- "--sandbox [a-z-]+" | head -1 | awk '{print $2}')
     CODEX_VALID=$(codex exec --help 2>&1 | grep -A 4 -- "--sandbox <SANDBOX_MODE>" | grep -oE "\[possible values:.*\]" | head -1)
-    if [[ -n "$WRAPPER_SANDBOX" ]] && echo "$CODEX_VALID" | grep -q -- "$WRAPPER_SANDBOX"; then
+    if [[ -n "$WRAPPER_SANDBOX" ]] && grep -q -- "$WRAPPER_SANDBOX" <<< "$CODEX_VALID"; then
         pass "call-codex.sh sandbox value '$WRAPPER_SANDBOX' is in codex CLI valid list"
     else
         fail "DRIFT: wrapper uses sandbox='$WRAPPER_SANDBOX' but codex valid list is $CODEX_VALID"
