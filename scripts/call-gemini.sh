@@ -8,17 +8,19 @@
 #   call-gemini.sh -m model-name "your prompt"
 #   call-gemini.sh --dry-run "your prompt"   # test without calling API
 #   call-gemini.sh --no-tools "your prompt"  # tell Gemini not to use tools
+#   call-gemini.sh --read-repo "your prompt" # let Gemini read this repo (off by default)
 
 set -euo pipefail
 
 MODEL="${GEMINI_MODEL:-}"
 DRY_RUN=false
 NO_TOOLS=false
-# Prepended by --no-tools. In agy headless mode a tool call that needs
-# permission (run a command, read a file, open a URL) is auto-denied and the
-# turn ends with no output (EMPTY_OUTPUT), even after earlier steps succeeded.
-# Opt-in: /pi-research relies on search, and Q&A callers read the repo via
-# --add-dir.
+READ_REPO=false
+# Prepended by --no-tools. In agy headless mode a tool call that is denied can
+# end the turn with no output (EMPTY_OUTPUT), even after earlier steps
+# succeeded. It is only an instruction to the model; what keeps Gemini out of
+# the project's files is "Workspace access" below. Opt-in: /pi-research relies
+# on search.
 NO_TOOLS_PREFIX="Everything you need is in this prompt: do not run commands, use tools, or read files."
 LOG_DIR="${MULTI_AI_LOG_DIR:-$HOME/.claude/logs}"
 mkdir -p "$LOG_DIR"
@@ -80,6 +82,7 @@ while [[ $# -gt 0 ]]; do
             MODEL="$2"; shift 2 ;;
         --dry-run)  DRY_RUN=true; shift ;;
         --no-tools) NO_TOOLS=true; shift ;;
+        --read-repo) READ_REPO=true; shift ;;
         *) break ;;
     esac
 done
@@ -87,9 +90,22 @@ done
 PROMPT="${1:-}"
 
 if [[ -z "$PROMPT" ]]; then
-    echo "Usage: call-gemini.sh [-m model] [--dry-run] [--no-tools] \"prompt\"" >&2
+    echo "Usage: call-gemini.sh [-m model] [--dry-run] [--no-tools | --read-repo] \"prompt\"" >&2
     exit 1
 fi
+
+if [[ "$NO_TOOLS" == true && "$READ_REPO" == true ]]; then
+    _log ERROR "--no-tools and --read-repo given together"
+    echo "Error: --no-tools and --read-repo cannot be combined." >&2
+    exit 1
+fi
+
+# none   = default: no access to files (see "Workspace access" below)
+# repo   = --read-repo
+# legacy = CLAUDE_PRISM_NO_ADD_DIR, which wins over --read-repo
+REPO_ACCESS=none
+[[ "$READ_REPO" == true ]] && REPO_ACCESS=repo
+[[ -n "${CLAUDE_PRISM_NO_ADD_DIR:-}" ]] && REPO_ACCESS=legacy
 
 # --- Append stdin if available ---
 # Keep in sync with scripts/call-codex.sh — any edit to the stdin block must mirror.
@@ -133,13 +149,14 @@ if (( PROMPT_BYTES > PROMPT_LIMIT )); then
     exit 1
 fi
 
-_log INFO "model=${MODEL:-(default)} prompt_len=${#PROMPT} dry_run=$DRY_RUN no_tools=$NO_TOOLS"
+_log INFO "model=${MODEL:-(default)} prompt_len=${#PROMPT} dry_run=$DRY_RUN no_tools=$NO_TOOLS repo_access=$REPO_ACCESS"
 
 # --- Dry run mode (no binary needed) ---
 STAGE="dry_run"
 if [[ "$DRY_RUN" == true ]]; then
     echo "[DRY RUN] Would call: agy -p \"...\"${MODEL:+ --model $MODEL}"
     echo "[DRY RUN] Prompt length: ${#PROMPT} chars"
+    echo "[DRY RUN] Repo access: $REPO_ACCESS"
     _log INFO "dry run complete"
     exit 0
 fi
@@ -192,32 +209,35 @@ STAGE="exec"
 CMD=("$AGY_BIN")
 [[ -n "$MODEL" ]] && CMD+=(--model "$MODEL")
 
-# --- Workspace access (2026-09-22) ---
-# In headless mode agy auto-denies tool calls that fall outside its workspace,
-# so the model can only re-read the prompt text it was handed. The failure
-# surfaces as EMPTY_OUTPUT, which before v0.16.1 this wrapper blamed on the
-# network — the wrong layer entirely, and it hid the real cause for months.
-# Granting the repo root restores parity with the codex provider, which already
-# reads the repo directly under its read-only sandbox.
-# A/B/C/D arm test (2026-09-22, agy 1.2.7, random-token read-back judgement):
-# baseline => EMPTY_OUTPUT; --add-dir alone => HIT. `--add-dir` is sufficient
-# for reading files, so --dangerously-skip-permissions is deliberately NOT
-# passed here. It does not cover commands: a model that decides to run one
-# (e.g. `git diff`) is still auto-denied (RunCommand, agy 1.3.2, 2026-10-09),
-# so a prompt must carry such content itself rather than ask gemini to fetch it.
+# --- Workspace access (closed by default since 2026-12-25) ---
+# agy reads far more than --add-dir names. Measured on agy 1.6.4 with random
+# tokens in dummy files, called from inside a project and WITHOUT --add-dir:
+# Gemini returned a project file, a git-ignored .claude/ file and a file outside
+# the project, and had the project's AGENTS.md in context without opening it.
+# The launch directory is agy's primary workspace, and its default Auto mode
+# also reads files outside the workspace (1.5.14+) and runs commands it
+# considers safe. So leaving out --add-dir is not enough. By default:
+#   1. agy starts in an empty private directory, so no project rule files
+#      (AGENTS.md, GEMINI.md, ...) are loaded and relative paths find nothing;
+#   2. deny rules block its file, command and MCP tools. Deny beats every allow
+#      rule and mode. --settings applies to this run only and saves nothing.
+# Google search is not covered by these rules and keeps working.
+# An agy without --settings rejects the flag: the call fails, nothing opens up.
 #
-# Scope note: this only matters when the task asks gemini to go find something
-# itself. A review whose diff is already embedded in the prompt works either
-# way — which is why the S3 M arm runs of 2026-08-13 completed normally with
-# gemini contributing findings, despite predating this flag.
+# --read-repo grants the repo root and starts agy where the caller is. It adds
+# no deny rules, so agy's own mode decides about commands, edits and files
+# elsewhere. No bundled command uses it: they put what Gemini needs in the prompt.
 #
-# CLAUDE_PRISM_NO_ADD_DIR opts out. It exists for the S3 recall benchmark,
-# whose protocol froze before this flag existed: granting the extra capability
-# mid-experiment would make post-fix cells incomparable with the six already
-# collected. Production callers should leave it unset.
-if [[ -z "${CLAUDE_PRISM_NO_ADD_DIR:-}" ]]; then
-    CMD+=(--add-dir "$(command git rev-parse --show-toplevel 2>/dev/null || pwd)")
-fi
+# CLAUDE_PRISM_NO_ADD_DIR exists for the S3 recall benchmark and keeps what it
+# always did: no --add-dir, launch directory unchanged, no deny rules. As
+# measured above that leaves the project readable, --no-tools or not, so it is
+# NOT a privacy switch. Leave it unset everywhere else.
+AGY_DENY_SETTINGS='{"permissions":{"deny":["read_file(*)","write_file(*)","command(*)","mcp(*)"]}}'
+case "$REPO_ACCESS" in
+    none)   CMD+=(--settings "$AGY_DENY_SETTINGS") ;;
+    repo)   CMD+=(--add-dir "$(command git rev-parse --show-toplevel 2>/dev/null || pwd)") ;;
+    legacy) _log WARN "CLAUDE_PRISM_NO_ADD_DIR is set: the launch directory stays readable to Gemini" ;;
+esac
 
 # --- agy session log: which model actually answered (v0.16.1, gemini-only) ---
 # GEMINI_MODEL is normally unset, so model= above logs "(default)" and agy
@@ -300,6 +320,17 @@ TIMEOUT_MARKER=$(mktemp "${TMPDIR:-/tmp}/claude-prism-timeout.XXXXXX")
 _FIRST_BYTE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/claude-prism-fb.XXXXXX")
 FIRST_BYTE_MARKER="$_FIRST_BYTE_DIR/ts"
 
+# agy's launch directory (see "Workspace access"): empty and private by default.
+# Kept apart from $_FIRST_BYTE_DIR so nothing else ever appears in it.
+AGY_CWD="$PWD"
+_AGY_EMPTY_DIR=""
+if [[ "$REPO_ACCESS" == none ]]; then
+    _AGY_EMPTY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/claude-prism-cwd.XXXXXX")
+    AGY_CWD="$_AGY_EMPTY_DIR"
+    # A relative AGY_BIN must still resolve after the cd below.
+    [[ "${CMD[0]}" == */* && "${CMD[0]}" != /* ]] && CMD[0]="$PWD/${CMD[0]}"
+fi
+
 # --- Stale-content defense (Phase A2 tri-state, v0.14.6+) ---
 # tee opens OUT_TMP with O_TRUNC but lazily (after fork+exec). The detector
 # subshell starts in parallel and may observe stale bytes from a pre-existing
@@ -312,7 +343,11 @@ if [ -f "$OUT_TMP" ]; then
     : > "$OUT_TMP" 2>/dev/null || true
 fi
 
-"${CMD[@]}" -p "$PROMPT" < /dev/null 2>"$ERR_TMP" | tee "$OUT_TMP" &
+# Only agy changes directory, so relative caller paths (OUT_TMP, LOG_DIR) keep
+# working. `exec` keeps agy a direct child of $$, which the watcher's
+# `pkill -P $$` relies on. A failed cd ends the call instead of running agy in
+# the project.
+{ cd "$AGY_CWD" && exec "${CMD[@]}" -p "$PROMPT"; } < /dev/null 2>"$ERR_TMP" | tee "$OUT_TMP" &
 LAST=$!
 
 # --- First-byte detector subshell (Phase A2 tri-state, v0.14.6+) ---
@@ -385,7 +420,7 @@ WPID=$!
 # surviving pipeline members + clean temp files (incl. first-byte marker).
 # SIGHUP still handled by _log_signal HUP trap (set earlier — preserves bg detach).
 # DO NOT rm "$OUT_TMP" here — skill fallback reads it after this wrapper exits (v0.14.2 contract).
-trap 'kill "$WPID" "$HBPID" "$FBPID" 2>/dev/null || true; pkill -KILL -P $$ 2>/dev/null || true; rm -f "$ERR_TMP" "$TIMEOUT_MARKER"; rm -rf "${_FIRST_BYTE_DIR:-}" 2>/dev/null || true' EXIT
+trap 'kill "$WPID" "$HBPID" "$FBPID" 2>/dev/null || true; pkill -KILL -P $$ 2>/dev/null || true; rm -f "$ERR_TMP" "$TIMEOUT_MARKER"; rm -rf "${_FIRST_BYTE_DIR:-}" ${_AGY_EMPTY_DIR:+"$_AGY_EMPTY_DIR"} 2>/dev/null || true' EXIT
 
 # --- First-byte timestamp helper (Phase A2 tri-state, v0.14.6+) ---
 # Sets FIRST_BYTE_MS and FIRST_BYTE_METHOD as globals (three states):
@@ -531,9 +566,8 @@ fi
 #   network failure  → empty stdout, empty stderr          (agy 1.0.6)
 #   missing auth     → OAuth prompt text on STDOUT          (agy 1.0.6)
 #   tool auto-denied → empty stdout, explanation on stderr  (agy 1.1.28 / 1.2.17 / 1.3.2):
-#     headless print mode cannot ask for permission, so a tool call the model
-#     decides to make (RunCommand, or ViewFile outside the workspace) is
-#     denied and the run ends without an answer.
+#     headless print mode cannot ask for permission, so a tool call that needs
+#     approval is denied, and the run can end without an answer.
 # Classify on output content so the skill layer sees a real error instead of
 # an empty file or an OAuth URL masquerading as a model response.
 # EMPTY_OUTPUT relays agy's own stderr when there is any, and otherwise names
