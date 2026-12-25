@@ -16,6 +16,13 @@ All notable changes to this project will be documented in this file.
 - **`--codex-only`** — sends Codex alone, combined with any scope (`--diff`, `--pr`, a file). Codex gets the full attack surface instead of the security half it covers next to Gemini: the security list plus empty-state, null, timeout and degraded-dependency behavior, the eight items `/pi-code-review` used. Findings are labeled Confirmed / Refuted / Unconfirmed / Out of scope like any other report; Gemini shows `skipped (codex-only)` and there is no addendum. With `--recheck`, the recheck applies as before and `--codex-only` changes nothing.
 - **`/pi-code-review` alias** — a short command file that runs `/pi-multi-review --codex-only` through the Skill tool, so `/pi-code-review` keeps working for existing habits and notes. It calls no wrapper itself, so its runs are logged with `caller=pi-multi-review`.
 
+#### Security (`call-gemini.sh`)
+
+- **BREAKING: Gemini no longer reads your project by default** — since v0.17.0 every call passed `--add-dir <repo root>`, which exposed the whole project, git-ignored files included. Dropping that flag is not enough: agy 1.6.4 also reads its launch directory, loads the project's `AGENTS.md` from it, and in its default Auto mode reads files outside it. The wrapper now starts agy in an empty private directory and passes `--settings` with deny rules for its file, command and MCP tools, for that run only. Google search still works. Needs an agy that supports `--settings`; an older one fails the call instead of opening access.
+- **`--read-repo`** — opens the repo root to Gemini for one call. No bundled command needs it: each puts the relevant content in the prompt. It cannot be combined with `--no-tools`.
+- **`CLAUDE_PRISM_NO_ADD_DIR` is unchanged and is not a privacy switch** — it still means "no `--add-dir`, same launch directory", which leaves the project readable. If you set it to keep Gemini out, unset it: the default now does that.
+- Smoke T33: launch directory, deny rules and `--add-dir` for the default, `--no-tools`, `--read-repo` and `CLAUDE_PRISM_NO_ADD_DIR`.
+
 #### Fixed (`/pi-research`)
 
 - **Gemini stays on its search results** — agy's headless print mode auto-denies any tool that needs approval (opening a page, reading a file, running a command), and a single denial ends the turn with no output. The Gemini prompt now says to work only from search results, and the rule that asks for an exact quote behind version numbers, release dates and breaking changes now quotes from the search results instead of sending Gemini to the page. One verification run on agy 1.4.6: a search-grounded answer, no tool denials.

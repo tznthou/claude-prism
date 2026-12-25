@@ -1207,8 +1207,8 @@ fi
 # ─── Test 21: fan-out sub-agents pin the working directory (v0.17.0) ───
 # The main conversation can cd elsewhere (a scratch dir, say) before it
 # dispatches the provider sub-agents, and they inherit that directory: the
-# wrapper then runs outside the project (codex gets --skip-git-repo-check,
-# gemini's --add-dir points at the wrong directory). Each fan-out command
+# wrapper then runs outside the project (codex gets --skip-git-repo-check and
+# reads the wrong directory). Each fan-out command
 # records the directory in Step 0 and the sub-agent template cds back to it
 # first. Exact-line checks on purpose: these lines are the whole fix, and
 # whether the main conversation fills <WORKDIR> correctly only shows up in a
@@ -1802,6 +1802,106 @@ if [[ $T32_RC1 -eq 0 ]] && grep -qF 'Log files (2):' <<< "$T32_OUT1"; then
     pass "T32.7 footer reports 'Log files (2):' for the case 1 layout"
 else
     fail "T32.7 expected 'Log files (2):' in the case 1 --all output, got rc=$T32_RC1: $(tail -c 300 <<< "$T32_OUT1")"
+fi
+
+# ─── Test 33: call-gemini.sh keeps Gemini out of the project by default ───
+# agy reads its launch directory, and in Auto mode files outside it, without any
+# --add-dir. The default must therefore start agy in an empty directory AND pass
+# the deny rules; dropping --add-dir alone changes nothing. A fake agy records
+# its arguments and launch directory.
+echo ""
+echo "33. Gemini repo access is opt-in..."
+
+T33_DIR=$(cd "$(mktemp -d)" && pwd -P); T13_LOGDIRS+=("$T33_DIR")
+mkdir -p "$T33_DIR/proj/sub" "$T33_DIR/tmp"
+git -C "$T33_DIR/proj" init -q
+echo "secret" > "$T33_DIR/proj/sub/marker.txt"
+cat > "$T33_DIR/proj/sub/fake-agy" <<'FAKEACCESS'
+#!/bin/bash
+printf '%s\n' "$@" > "$T33_CAP/args"
+pwd -P > "$T33_CAP/cwd"
+ls -A > "$T33_CAP/ls"
+echo "ok"
+FAKEACCESS
+chmod +x "$T33_DIR/proj/sub/fake-agy"
+T33_DENY='{"permissions":{"deny":["read_file(*)","write_file(*)","command(*)","mcp(*)"]}}'
+
+# Runs the wrapper from proj/sub. $1 = case name, $2 = CLAUDE_PRISM_NO_ADD_DIR
+# value, rest = wrapper args. AGY_BIN is relative on purpose: it has to survive
+# the directory change.
+_t33_run() {
+    T33_CAP="$T33_DIR/$1"; local no_add="$2"; shift 2
+    mkdir -p "$T33_CAP"
+    set +e
+    (cd "$T33_DIR/proj/sub" && env HOME="$T33_CAP" TMPDIR="$T33_DIR/tmp" MULTI_AI_LOG_DIR="$T33_CAP" \
+        AGY_BIN=./fake-agy T33_CAP="$T33_CAP" CLAUDE_PRISM_NO_ADD_DIR="$no_add" \
+        "$SCRIPT_DIR/scripts/call-gemini.sh" "$@" > "$T33_CAP/out" 2> "$T33_CAP/err" < /dev/null)
+    T33_RC=$?
+    set -e
+    T33_CWD=$(cat "$T33_CAP/cwd" 2>/dev/null || true)
+}
+_t33_closed() {  # agy ran in an empty dir outside the project, denied, no --add-dir
+    [[ $T33_RC -eq 0 && -n "$T33_CWD" && "$T33_CWD" != "$T33_DIR/proj"* && ! -s "$T33_CAP/ls" ]] && \
+        grep -qxF -- "--settings" "$T33_CAP/args" && grep -qxF -- "$T33_DENY" "$T33_CAP/args" && \
+        ! grep -qxF -- "--add-dir" "$T33_CAP/args"
+}
+_t33_why() { echo "rc=$T33_RC cwd=$T33_CWD args=$(tr '\n' ' ' < "$T33_CAP/args" 2>/dev/null) err=$(head -c 300 "$T33_CAP/err")"; }
+
+_t33_run default "" "q"
+if _t33_closed && grep -q "repo_access=none" "$T33_CAP/multi-ai.log"; then
+    pass "T33.1 default: empty launch directory, deny rules, no --add-dir"
+else
+    fail "T33.1 default: $(_t33_why)"
+fi
+if [[ -n "$T33_CWD" && ! -e "$T33_CWD" ]]; then
+    pass "T33.2 the empty launch directory is removed afterwards"
+else
+    fail "T33.2 launch directory left behind: '$T33_CWD'"
+fi
+
+_t33_run notools "" --no-tools "q"
+if _t33_closed; then
+    pass "T33.3 --no-tools: same closed setup, no --add-dir"
+else
+    fail "T33.3 --no-tools: $(_t33_why)"
+fi
+
+_t33_run readrepo "" --read-repo "q"
+if [[ $T33_RC -eq 0 && "$T33_CWD" == "$T33_DIR/proj/sub" ]] && \
+   [[ "$(grep -xF -A1 -- "--add-dir" "$T33_CAP/args" | tail -1)" == "$T33_DIR/proj" ]] && \
+   ! grep -qxF -- "--settings" "$T33_CAP/args"; then
+    pass "T33.4 --read-repo: --add-dir <repo root>, launch directory kept"
+else
+    fail "T33.4 --read-repo: $(_t33_why)"
+fi
+
+_t33_run both "" --no-tools --read-repo "q"
+if [[ $T33_RC -eq 1 && ! -e "$T33_CAP/args" ]] && grep -q "cannot be combined" "$T33_CAP/err"; then
+    pass "T33.5 --no-tools with --read-repo is refused before agy runs"
+else
+    fail "T33.5 --no-tools --read-repo: $(_t33_why)"
+fi
+
+# The S3 benchmark sets CLAUDE_PRISM_NO_ADD_DIR; its calls must not change.
+_t33_run legacy 1 --read-repo "q"
+if [[ $T33_RC -eq 0 && "$T33_CWD" == "$T33_DIR/proj/sub" ]] && \
+   [[ "$(tr '\n' ' ' < "$T33_CAP/args")" == "--print-timeout 140s -p q " ]]; then
+    pass "T33.6 CLAUDE_PRISM_NO_ADD_DIR: arguments and launch directory as before"
+else
+    fail "T33.6 CLAUDE_PRISM_NO_ADD_DIR: $(_t33_why)"
+fi
+
+_t33_run dry "" --dry-run "q"
+if [[ $T33_RC -eq 0 ]] && grep -qF "Repo access: none" "$T33_CAP/out"; then
+    pass "T33.7 --dry-run reports the access mode"
+else
+    fail "T33.7 --dry-run: $(_t33_why)"
+fi
+
+if ! grep -q -- "--read-repo" "$SCRIPT_DIR"/commands/*.md; then
+    pass "T33.8 no bundled command opens the repo to Gemini"
+else
+    fail "T33.8 a command passes --read-repo; confirm it needs to and update this test"
 fi
 
 # ─── Summary ───

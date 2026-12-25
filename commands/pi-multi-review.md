@@ -241,7 +241,7 @@ With `--codex-only` or `--recheck`, create and write only `$CODEX_PROMPT`.
 - `< "<PATH>"` direct redirect keeps `$?` as the wrapper's true exit code. A `cat | wrapper` pipeline without `set -o pipefail` would mask wrapper failure — `$?` on a pipe only reflects the tail command's rc, so a missing / unreadable prompt file could silently run the wrapper on empty stdin.
 - The `wrapper_out=$(...)` capture lets the emptiness check run BEFORE the META block is printed. If we echoed META first, stdout would never be empty (META always fills it), so the `pi-*-last.out` fallback for silent-kill / auto-bg regressions would never trigger.
 
-**Why the template opens with `cd "<WORKDIR>"`** (skill-maintainer note — NOT shipped to the sub-agent): sub-agents start in the main conversation's current working directory, and by the time Step 3c runs the main conversation may have `cd`'d into a scratch directory. Without the `cd`, the wrapper runs outside the project — Codex gets `--skip-git-repo-check` and Gemini's `--add-dir` points at the wrong directory.
+**Why the template opens with `cd "<WORKDIR>"`** (skill-maintainer note — NOT shipped to the sub-agent): sub-agents start in the main conversation's current working directory, and by the time Step 3c runs the main conversation may have `cd`'d into a scratch directory. Without the `cd`, the wrapper runs outside the project — Codex gets `--skip-git-repo-check` and reads the wrong directory. (Gemini gets no file access either way: `call-gemini.sh` runs it in an empty directory.)
 
 **Codex agent** (description: "Codex adversarial review — security focus"):
 
