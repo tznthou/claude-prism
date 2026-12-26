@@ -31,7 +31,7 @@ sequenceDiagram
 - The prompt assembled by Claude Code (review instructions, context)
 - Model selection metadata (model name, flags)
 - **Codex: files it opens itself.** Codex runs in your project directory in a read-only sandbox, which blocks writes but not reads. It can open files the command did not attach, including git-ignored files such as `.env` and files outside the project, and what it reads can be sent to OpenAI
-- **Gemini: only the prompt, by default.** The wrapper starts `agy` in an empty directory and denies its file, command and MCP tools. `--read-repo` and `CLAUDE_PRISM_NO_ADD_DIR` turn that off
+- **Gemini: the prompt plus what `agy` itself adds, and no project files, by default.** `agy` loads your global rules file, `~/.gemini/GEMINI.md`, into every session, so its content goes to Google with every call. The wrapper starts `agy` in an empty directory and denies its file, command and MCP tools. `--read-repo` and `CLAUDE_PRISM_NO_ADD_DIR` turn that off
 
 ## What Stays Local
 

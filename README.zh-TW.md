@@ -464,7 +464,7 @@ export CODEX_MODEL="o3"
 | **Stdin 管線** | `echo "code" \| call-gemini.sh "prompt"` 處理長輸入。注意：Gemini prompt（含附加的 stdin）受 agy 命令列傳遞限制，依 bytes 計算上限：Linux 120,000 bytes、macOS 480,000 bytes；Codex 無此限制（stdin pipe） |
 | **Model 切換** | `-m model-name` 指定不同模型 |
 | **`--no-tools`**（僅 Gemini） | 在 prompt 開頭加一句，要 Gemini 只根據 prompt 回答。agy 在 headless 模式下，需要核准的工具呼叫會被自動拒絕，回答變成空的（`EMPTY_OUTPUT`）。prompt 已經附齊內容時使用，例如附完整 diff 的審查；`/pi-multi-review` 會帶這個旗標 |
-| **預設讀不到專案**（僅 Gemini） | Gemini 只看得到 prompt。wrapper 讓 agy 在空資料夾裡啟動，並在該次呼叫封鎖它的讀寫檔、指令與 MCP 工具；Google 搜尋照常可用。要讓它讀 repo，單次加上 `--read-repo`，此時能不能跑指令、改檔由 agy 自己的模式決定。內建指令都沒有使用這個旗標，也不能和 `--no-tools` 併用。需要支援 `--settings` 的 agy。Codex 不受這個限制，它讀得到 prompt 以外的檔案（[詳見](docs/privacy.zh-TW.md#送出到外部-provider-的內容)） |
+| **預設讀不到專案**（僅 Gemini） | Gemini 會收到 prompt，加上 agy 自己帶入的內容（例如你放在 `~/.gemini/GEMINI.md` 的全域規則），不包含專案檔案。wrapper 讓 agy 在空資料夾裡啟動，並在該次呼叫封鎖它的讀寫檔、指令與 MCP 工具；Google 搜尋照常可用。要讓它讀 repo，單次加上 `--read-repo`，此時能不能跑指令、改檔由 agy 自己的模式決定。內建指令都沒有使用這個旗標，也不能和 `--no-tools` 併用。需要支援 `--settings` 的 agy。Codex 不受這個限制，它讀得到 prompt 以外的檔案（[詳見](docs/privacy.zh-TW.md#送出到外部-provider-的內容)） |
 | **Soft-timeout**（v0.14.0+） | Provider CLI 呼叫被 `CLAUDE_PRISM_TIMEOUT` 掛鐘限制（預設 110 秒，範圍 1..3600）。超時時結構化退出：rc=124、stderr sentinel、`soft_timeout` log event 讓 `analyze-log.sh` 歸類為 SOFT_TIMEOUT——在呼叫端（例如 Claude Code Bash tool 的逾時）悄悄砍掉之前先觸發。pi-* 指令設 `300` 或 `540`，在 Bash tool 600 秒上限之下 |
 
 ### 自訂
