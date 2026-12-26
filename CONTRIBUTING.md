@@ -206,7 +206,7 @@ We welcome ideas! Before opening an issue:
 - **Adding compile-time dependencies** — claude-prism is zero-compile-dependency by design
 - **Hosted services or relay servers** — we are local-first, no intermediary
 - **Telemetry or analytics** — no phone-home, no tracking
-- **`postinstall` scripts in npm** — see [Supply Chain Security](README.md#supply-chain-security)
+- **`postinstall` scripts in npm** — see [Supply Chain Security](docs/supply-chain-security.md)
 
 ---
 

@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## v0.19.0 (unreleased) — BREAKING: Gemini no longer reads your project by default; questions and code stay out of the shell command; `/pi-fact-check` retired; `/pi-research` keeps Gemini on its search results; `/pi-code-review` is an alias for `/pi-multi-review --codex-only`
+## v0.19.0 (2026-12-26) — BREAKING: Gemini no longer reads your project by default; questions and code stay out of the shell command; `/pi-fact-check` retired; `/pi-research` keeps Gemini on its search results; `/pi-code-review` is an alias for `/pi-multi-review --codex-only`
+
+**Gemini no longer reads your project by default.** From v0.17.0 to v0.18.0 every Gemini call exposed the whole repo, git-ignored files included; now Gemini sees only the prompt, Google search still works, and `--read-repo` on `call-gemini.sh` opens the repo for one call. This needs an agy that supports `--settings`: an older one makes the call fail instead of opening access. If you set `CLAUDE_PRISM_NO_ADD_DIR` to keep Gemini out, unset it, because that variable leaves the project readable. Codex is not covered by this change: its read-only sandbox blocks writes, not reads, so it can still open files the command did not attach (see [docs/privacy.md](docs/privacy.md)). Other breaking changes: `/pi-fact-check`, `review-insights.sh` and `calibrate-timeout.sh` are gone (`install.sh` removes installed copies), and `/pi-code-review` is now an alias for `/pi-multi-review --codex-only`, without scores, `--verbose` or `show scores`.
 
 #### Removed
 
