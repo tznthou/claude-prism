@@ -31,7 +31,7 @@ sequenceDiagram
 - Claude Code 組建的 prompt（審查指令、context）
 - 模型選擇 metadata（模型名稱、flags）
 - **Codex：它自己打開的檔案。** Codex 在你的專案資料夾裡執行，用的是 read-only sandbox，只擋寫入、不擋讀取。指令沒有附上的檔案它也打得開，包括 `.env` 這類被 git 忽略的檔案，以及專案以外的檔案；它讀到的內容可能會送到 OpenAI
-- **Gemini：預設只有 prompt。** wrapper 讓 `agy` 在空資料夾裡啟動，並封鎖它的讀寫檔、指令與 MCP 工具。`--read-repo` 和 `CLAUDE_PRISM_NO_ADD_DIR` 會解除這個限制
+- **Gemini：預設是 prompt 加上 `agy` 自己帶入的內容，不包含專案檔案。** `agy` 每個 session 都會載入你的全域規則檔 `~/.gemini/GEMINI.md`，所以每次呼叫都會把它的內容送到 Google。wrapper 讓 `agy` 在空資料夾裡啟動，並封鎖它的讀寫檔、指令與 MCP 工具。`--read-repo` 和 `CLAUDE_PRISM_NO_ADD_DIR` 會解除這個限制
 
 ## 留在本地的內容
 
