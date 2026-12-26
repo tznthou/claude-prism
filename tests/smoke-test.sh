@@ -1904,6 +1904,279 @@ else
     fail "T33.8 a command passes --read-repo; confirm it needs to and update this test"
 fi
 
+# ─── Test 34: prompts reach the wrappers by file and stdin (GH #14, #19) ───
+# Bash runs backticks and $(...) inside double quotes, so a command template must
+# not put the user's question or repository code in a shell command. The wrappers
+# never re-parse the prompt, so only a check of the template text catches a
+# regression there (T34.1-T34.3); T34.4 covers delivery through the wrappers.
+echo ""
+echo "34. Prompts by file and stdin..."
+
+T34_DIR=$(mktemp -d); T13_LOGDIRS+=("$T34_DIR")
+
+# Prints "file:line: reason" for every violation in the given files; returns 1 if
+# there is any, or if the files contain no wrapper invocation at all.
+# A line is an invocation when the script name is followed by a quoted argument, a
+# variable, a redirect or a line continuation (flags allowed in between), or when
+# it is called by path inside a fenced block. Prose that only names the script is neither.
+# Placeholders are allowed in the body of a heredoc with a quoted delimiter, where
+# Bash expands nothing; content that holds the delimiter line itself is not caught.
+_t34_check() {
+    LC_ALL=C awk '
+        function bad(why) {
+            name = FILENAME; sub(/.*\//, "", name)
+            print name ":" FNR ": " why; nbad++
+        }
+        BEGIN {
+            nph = split("$ARGUMENTS|${ARGUMENTS}|$(code|$SPEC_CONTENT|$PROJECT_CONTEXT", ph, "|")
+            script = "call-(codex|gemini)[.]sh"
+            flags = "([ \t]+--?[a-z][a-z-]*)*"
+            opener = "(^|[^<])<<-?[ \t]*(\047[^\047]+\047|\"[^\"]+\"|\\\\[A-Za-z0-9_]+)"
+        }
+        FNR == 1 { fence = ""; shell = 0; heredoc = "" }
+        { sub(/\r$/, "") }
+        # A fence closes on the same character, at least as long, with no info string.
+        match($0, /^[ \t]*(```+|~~~+)/) {
+            mark = substr($0, 1, RLENGTH); info = substr($0, RLENGTH + 1)
+            gsub(/[ \t]/, "", mark); sub(/^[ \t]+/, "", info)
+            if (fence == "") {
+                fence = mark; shell = (info ~ /^(bash|sh|shell|zsh)([^a-z]|$)/); next
+            }
+            if (substr(mark, 1, 1) == substr(fence, 1, 1) && length(mark) >= length(fence) && info == "") {
+                fence = ""; shell = 0; heredoc = ""; next
+            }
+        }
+        shell && heredoc != "" {
+            line = $0; sub(/^[ \t]+/, "", line)  # the block itself may be indented
+            if (line == heredoc) heredoc = ""
+        }
+        shell && heredoc == "" {
+            for (i = 1; i <= nph; i++)
+                if (index($0, ph[i])) bad("content placeholder " ph[i] " in a shell block")
+            if (match($0, opener)) {
+                heredoc = substr($0, RSTART, RLENGTH)
+                sub(/^[^<]?<<-?[ \t]*/, "", heredoc); gsub(/[\\"\047]/, "", heredoc)
+            }
+        }
+        $0 ~ (script flags "[ \t]+[\"$<\\\\\047]") || (fence != "" && $0 ~ ("/" script)) {
+            ncall++
+            match($0, script); rest = substr($0, RSTART + RLENGTH)
+            if (match(rest, "^" flags "[ \t]+\"[^\"$`]+\"") == 0) {
+                bad("wrapper argument is not one literal label"); next
+            }
+            label = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+            sub(/^[^"]*/, "", label)
+            if (length(label) > 42) bad("wrapper label is longer than 40 characters")
+            if (rest !~ /^[ \t]+<[ \t]*"[^"`(]+"([ \t]+2>&1)?[)]?[ \t]*`?[ \t]*$/)
+                bad("wrapper stdin does not come from a quoted path")
+        }
+        END {
+            if (!ncall) { print "no wrapper invocation found"; nbad++ }
+            exit (nbad > 0)
+        }
+    ' "$@"
+}
+
+# T34.1 every bundled command
+if T34_OUT=$(_t34_check "$SCRIPT_DIR"/commands/pi-*.md 2>&1); then
+    pass "T34.1 commands pass a short label plus a prompt file, no content in shell blocks"
+else
+    fail "T34.1 $T34_OUT"
+fi
+
+# T34.2 the check accepts the shapes in use, and prose that names a script
+cat > "$T34_DIR/good.md" <<'GOOD'
+Call `call-codex.sh` / `call-gemini.sh` in the foreground; replace `~/.claude/scripts/call-codex.sh` with `~/.claude/scripts/call-gemini.sh --no-tools`.
+```
+Question: $ARGUMENTS
+    out=$(CLAUDE_PRISM_CALLER=x ~/.claude/scripts/call-gemini.sh --no-tools "a label" < "<PROMPT_FILE>" 2>&1)
+```
+   ```bash
+   CLAUDE_PRISM_CALLER=x ~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+   ```
+GOOD
+cat > "$T34_DIR/quoted-heredoc.md" <<'GOOD'
+```bash
+cat > a.md << 'PLAN_EOF'
+$ARGUMENTS
+PLAN_EOF
+cat <<-"END" > b.md
+	$ARGUMENTS
+	END
+cat <<\EOF > c.md
+$ARGUMENTS
+EOF
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+GOOD
+if T34_OUT=$(_t34_check "$T34_DIR/good.md" 2>&1); then
+    pass "T34.2 the check accepts valid invocations and prose"
+else
+    fail "T34.2 valid shapes rejected: $T34_OUT"
+fi
+if T34_OUT=$(_t34_check "$T34_DIR/quoted-heredoc.md" 2>&1); then
+    pass "T34.2 the check accepts placeholders in a quoted heredoc"
+else
+    fail "T34.2 quoted heredoc rejected: $T34_OUT"
+fi
+
+# T34.3 the check rejects the shapes it is there for. $1 = case, $2 = expected
+# line and reason; the fixture is on stdin. Fixtures about shell blocks also hold
+# a valid invocation, so they can only be rejected for the block.
+_t34_reject() {
+    local out f="$T34_DIR/$1.md"
+    cat > "$f"
+    if out=$(_t34_check "$f" 2>&1); then
+        fail "T34.3 $1: accepted"
+    elif grep -qF -- "$2" <<< "$out"; then
+        pass "T34.3 rejects $1"
+    else
+        fail "T34.3 $1: expected '$2', got: $out"
+    fi
+}
+_t34_reject old-argument "old-argument.md:2: wrapper argument" <<'BAD'
+```bash
+CLAUDE_PRISM_CALLER=x ~/.claude/scripts/call-codex.sh "You get exactly one turn.
+
+Question:
+$ARGUMENTS"
+```
+BAD
+_t34_reject old-echo-pipe "old-echo-pipe.md:3: wrapper argument" <<'BAD'
+```bash
+echo "Relevant code:
+$(code content)" | call-codex.sh "You get exactly one turn.
+
+Question:
+$ARGUMENTS"
+```
+BAD
+_t34_reject variable-argument "variable-argument.md:2: wrapper argument" <<'BAD'
+```bash
+~/.claude/scripts/call-gemini.sh "$PROMPT" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject no-stdin "no-stdin.md:2: wrapper stdin" <<'BAD'
+```bash
+~/.claude/scripts/call-gemini.sh "question"
+```
+BAD
+_t34_reject printf-content "printf-content.md:2: content placeholder" <<'BAD'
+```bash
+printf '%s' "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject echo-content "echo-content.md:2: content placeholder" <<'BAD'
+   ```sh
+   echo "$ARGUMENTS" > "$PROMPT_FILE"
+   ~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+   ```
+BAD
+_t34_reject heredoc-content "heredoc-content.md:3: content placeholder" <<'BAD'
+```bash
+cat > "$PROMPT_FILE" <<EOF
+$ARGUMENTS
+EOF
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject shell-fence "shell-fence.md:2: content placeholder" <<'BAD'
+```shell
+echo "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject zsh-fence "zsh-fence.md:2: content placeholder" <<'BAD'
+```zsh
+echo "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject braced-placeholder "braced-placeholder.md:2: content placeholder" <<'BAD'
+```bash
+echo "${ARGUMENTS}" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject after-heredoc "after-heredoc.md:5: content placeholder" <<'BAD'
+```bash
+cat > a.md <<'EOF'
+$ARGUMENTS
+EOF
+echo "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject heredoc-opener-line "heredoc-opener-line.md:2: content placeholder" <<'BAD'
+```bash
+echo "$ARGUMENTS" | cat - /dev/stdin <<'EOF'
+EOF
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject here-string "here-string.md:3: content placeholder" <<'BAD'
+```bash
+cat <<< 'EOF'
+echo "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject unterminated-heredoc "unterminated-heredoc.md:6: content placeholder" <<'BAD'
+```bash
+cat > a.md <<'EOF'
+text
+```
+```bash
+echo "$ARGUMENTS" > "$PROMPT_FILE"
+~/.claude/scripts/call-codex.sh "question" < "$PROMPT_FILE"
+```
+BAD
+_t34_reject no-invocation "no wrapper invocation found" <<'BAD'
+`call-codex.sh` is only mentioned here.
+BAD
+
+# T34.4 shell metacharacters reach both providers byte for byte after the label.
+# The prompt file has no final newline: the wrappers read stdin with $(cat), which
+# drops trailing newlines.
+cat > "$T34_DIR/fake-codex" <<'FAKECODEX'
+#!/bin/bash
+cat > "$T34_CAPTURE"
+echo "ok"
+FAKECODEX
+cat > "$T34_DIR/fake-agy" <<'FAKEAGY'
+#!/bin/bash
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "-p" ]]; then printf '%s' "$2" > "$T34_CAPTURE"; shift 2; else shift; fi
+done
+echo "ok"
+FAKEAGY
+chmod +x "$T34_DIR/fake-codex" "$T34_DIR/fake-agy"
+T34_MARKER="$T34_DIR/marker"
+{
+    # shellcheck disable=SC2016  # literal on purpose: nothing here may expand
+    printf '%s\n' 'say "hi"; it'\''s 100%s of $HOME \ \n \\ end'
+    # shellcheck disable=SC2016
+    printf 'run `touch %s` and $(touch %s)' "$T34_MARKER" "$T34_MARKER"
+} > "$T34_DIR/prompt.md"
+{ printf 'question\n\n'; cat "$T34_DIR/prompt.md"; } > "$T34_DIR/expected"
+
+for provider in codex gemini; do
+    T34_LD="$T34_DIR/$provider"; mkdir -p "$T34_LD"
+    set +e
+    env HOME="$T34_LD" MULTI_AI_LOG_DIR="$T34_LD" T34_CAPTURE="$T34_LD/received" \
+        CODEX_BIN="$T34_DIR/fake-codex" AGY_BIN="$T34_DIR/fake-agy" \
+        "$SCRIPT_DIR/scripts/call-$provider.sh" "question" < "$T34_DIR/prompt.md" \
+        > "$T34_LD/out" 2> "$T34_LD/err"
+    T34_RC=$?
+    set -e
+    if [[ $T34_RC -eq 0 && ! -e "$T34_MARKER" ]] && cmp -s "$T34_DIR/expected" "$T34_LD/received"; then
+        pass "T34.4 $provider receives shell metacharacters unchanged, nothing runs"
+    else
+        fail "T34.4 $provider: rc=$T34_RC marker=$([[ -e "$T34_MARKER" ]] && echo created || echo none) received=$(head -c 300 "$T34_LD/received" 2>/dev/null) err=$(head -c 300 "$T34_LD/err")"
+    fi
+done
+
 # ─── Summary ───
 echo ""
 echo "─────────────────────────────────────────"

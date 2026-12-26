@@ -17,22 +17,24 @@ Use `$ARGUMENTS` as the prompt. If the question involves project code, read rele
 
 ### 2. Call Gemini
 
-Wrap the question in the one-shot framing below (the framing prefix is fixed; `$ARGUMENTS` is the user's question verbatim):
+Pass the prompt through a temp file and stdin. The question and code never go into the Bash command itself: Bash runs backticks and `$(...)` even inside double quotes, so quoted text could be altered or executed.
 
-```bash
-CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ask-gemini ~/.claude/scripts/call-gemini.sh "You get exactly one turn: do not ask clarifying questions. If context is missing, state your assumptions and answer anyway. Lead with your answer, then reasoning. Be concise by default — expand only where the question demands depth.
+1. Bash: `PROMPT_FILE="$(mktemp -d "${TMPDIR:-/tmp}/prism-ask-gemini-XXXXXX")/prompt.md" && echo "$PROMPT_FILE"` — capture the path (the file does not exist yet).
+2. Use the Write tool to write the following prompt to that path (the framing prefix is fixed; `$ARGUMENTS` is the user's question verbatim):
+
+```
+You get exactly one turn: do not ask clarifying questions. If context is missing, state your assumptions and answer anyway. Lead with your answer, then reasoning. Be concise by default — expand only where the question demands depth.
 
 Question:
-$ARGUMENTS"
+$ARGUMENTS
 ```
 
-If code context is needed, pipe it via stdin (avoids ARG_MAX limits):
-```bash
-echo "Relevant code:
-$(code content)" | CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ask-gemini ~/.claude/scripts/call-gemini.sh "You get exactly one turn: do not ask clarifying questions. If context is missing, state your assumptions and answer anyway. Lead with your answer, then reasoning. Be concise by default — expand only where the question demands depth.
+   Only if code context is needed, add a blank line, then `Relevant code:` and the code, at the end of the same file.
 
-Question:
-$ARGUMENTS"
+3. Call Gemini with the file on stdin. A shell variable does not survive into the next Bash call, so put the captured path in place of `$PROMPT_FILE`. The quoted label is fixed text: copy it as is, because the question is already in the file.
+
+```bash
+CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ask-gemini ~/.claude/scripts/call-gemini.sh "second opinion" < "$PROMPT_FILE"
 ```
 
 ### 3. Handle failures
