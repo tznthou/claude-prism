@@ -148,12 +148,12 @@ For changes to command prompts or provider interactions, manually test in Claude
 # Install your changes
 ./install.sh
 
-# Test in Claude Code
-# /pi-ask-codex --dry-run "test prompt"
-# /pi-ask-gemini --dry-run "test prompt"
+# Check the wrappers without calling a provider
+~/.claude/scripts/call-codex.sh --dry-run "test prompt"
+~/.claude/scripts/call-gemini.sh --dry-run "test prompt"
 ```
 
-Use `--dry-run` to validate the request path without consuming API tokens.
+`--dry-run` is a wrapper flag. Slash commands don't have it: the text would go to the provider as part of your question. Then run the command you changed in Claude Code, for example `/pi-ask-codex "test prompt"`; this is a real call and uses your provider quota.
 
 ## Submitting Changes
 
@@ -183,7 +183,7 @@ Please include:
 - **What happened** vs. what you expected
 - **Steps to reproduce** (the exact command you ran)
 - **Environment**: OS, Bash version (`bash --version`), CLI versions
-- **Logs**: relevant lines from `~/.claude/logs/multi-ai.log` (timestamps and byte lengths only, no sensitive content)
+- **Logs**: relevant lines from `~/.claude/logs/multi-ai.log`. Look through them before pasting: they include your working directory, and lines from failed calls hold the CLI's full error output, which can contain text from your prompt
 
 ### Feature Requests
 
