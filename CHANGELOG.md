@@ -23,6 +23,10 @@ All notable changes to this project will be documented in this file.
 - **`CLAUDE_PRISM_NO_ADD_DIR` is unchanged and is not a privacy switch** — it still means "no `--add-dir`, same launch directory", which leaves the project readable. If you set it to keep Gemini out, unset it: the default now does that.
 - Smoke T33: launch directory, deny rules and `--add-dir` for the default, `--no-tools`, `--read-repo` and `CLAUDE_PRISM_NO_ADD_DIR`.
 
+#### Fixed (`/pi-ask-codex`, `/pi-ask-gemini`, `/pi-ui-design`)
+
+- **Questions and code no longer go into the shell command** (#14) — three templates (both `/pi-ask-*` commands, and `/pi-ui-design` when given a text description) put your text, and for `/pi-ask-*` repository code, inside a double-quoted shell string, where Bash runs backticks and `$(...)`. They now write the prompt to a temp file and pass it on stdin, as the other commands already did; the framing and the question are unchanged, and a short label now comes first, as in the other commands. This is preventive: filling in the `/pi-ask-*` templates literally ran an embedded command and altered the code that reached the provider, but in 18 headless runs of the installed `/pi-ask-*` commands the model rewrote the command into a safe form every time.
+
 #### Fixed (`/pi-research`)
 
 - **Gemini stays on its search results** — agy's headless print mode auto-denies any tool that needs approval (opening a page, reading a file, running a command), and a single denial ends the turn with no output. The Gemini prompt now says to work only from search results, and the rule that asks for an exact quote behind version numbers, release dates and breaking changes now quotes from the search results instead of sending Gemini to the page. One verification run on agy 1.4.6: a search-grounded answer, no tool denials.
@@ -57,6 +61,7 @@ All notable changes to this project will be documented in this file.
 - **docs/ci-cd{,.zh-TW}.md** — How It Works (CI) says when a provider counts as failed and that the job fails when no provider returns a review.
 - Smoke T31: `analyze-log.sh` with no argument reads the `MULTI_AI_LOG_DIR` log, an explicit path wins over it, and with the variable unset it falls back to `~/.claude/logs/multi-ai.log`.
 - **docs/observability{,.zh-TW}.md** — say where the default log comes from.
+- Smoke T34 (#19): every wrapper call in `commands/pi-*.md` passes a short literal label and reads the prompt from a quoted path, and no shell block contains a content placeholder outside a quoted heredoc; the old shapes are fed to the same check and must be rejected. With fake CLIs, a prompt full of shell metacharacters reaches Codex and Gemini unchanged and runs nothing.
 - **checksums.sha256** — regenerated; 16 entries after the removals, the `/pi-code-review` alias, and the `ci-review.sh` and `analyze-log.sh` fixes.
 
 ## v0.18.0 (2026-11-14) — `/pi-multi-review`: findings labeled instead of scored, report on the first provider, `--recheck` for fixes; Antigravity terms risk documented

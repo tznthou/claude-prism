@@ -75,10 +75,13 @@ CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ui-design ~/.claude/scripts/call
 
 ### 3-alt. Alternative: text description (no spec file)
 
-If the user provided a text description instead of a file, first call Gemini to generate a design spec:
+If the user provided a text description instead of a file, first call Gemini to generate a design spec. The description never goes into the Bash command itself: Bash runs backticks and `$(...)` even inside double quotes, so quoted text could be altered or executed.
 
-```bash
-CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ui-design ~/.claude/scripts/call-gemini.sh "You get exactly one turn: do not ask clarifying questions. If requirements are ambiguous, make reasonable design decisions and note them.
+1. Bash: `PROMPT_FILE="$(mktemp -d "${TMPDIR:-/tmp}/prism-ui-spec-XXXXXX")/prompt.md" && echo "$PROMPT_FILE"` — capture the path (the file does not exist yet).
+2. Use the Write tool to write the following prompt to that path:
+
+```
+You get exactly one turn: do not ask clarifying questions. If requirements are ambiguous, make reasonable design decisions and note them.
 
 You are a senior UX/UI designer. Generate a concise design specification for:
 
@@ -86,7 +89,13 @@ $ARGUMENTS
 
 Include: Information Architecture, Layout (ASCII wireframe), Component Breakdown, Visual Direction (hex colors, font suggestions, spacing), and Interaction Design.
 Use tables where appropriate. Be specific — provide actual values.
-Keep it under one page — this spec feeds a mockup generator, not a design system."
+Keep it under one page — this spec feeds a mockup generator, not a design system.
+```
+
+3. Call Gemini with the file on stdin. A shell variable does not survive into the next Bash call, so put the captured path in place of `$PROMPT_FILE`. The quoted label is fixed text: copy it as is, because the description is already in the file.
+
+```bash
+CLAUDE_PRISM_TIMEOUT=300 CLAUDE_PRISM_CALLER=pi-ui-design ~/.claude/scripts/call-gemini.sh "design spec" < "$PROMPT_FILE"
 ```
 
 Present the spec to the user and ask: **"Generate an HTML mockup from this spec?"** If yes, proceed to Step 3.
