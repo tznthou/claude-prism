@@ -447,8 +447,11 @@ fi
 
 # T13.4 No orphan processes after timeout fires
 # Brief settle delay to let OS reap zombies.
+# pgrep -f sees the whole machine: match this run's temp dir, so another smoke
+# run at the same time is not reported as an orphan. basename, not the full
+# path: the pattern is a regex and $TMPDIR may contain regex characters.
 sleep 1
-T13_ORPHAN=$(pgrep -f "fake-slow-cli" 2>/dev/null | head -3 || true)
+T13_ORPHAN=$(pgrep -f "$(basename "$T13_DIR")/fake-slow-cli" 2>/dev/null | head -3 || true)
 if [[ -z "$T13_ORPHAN" ]]; then
     pass "T13.4 no orphan fake-slow-cli processes after timeout fires"
 else

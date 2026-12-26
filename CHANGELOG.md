@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+#### Changed (tests and docs)
+
+- Smoke T13.4 looks for orphans of its own run only. It matched every `fake-slow-cli` process on the machine, so two smoke runs at the same time failed each other.
+
 ## v0.19.0 (2026-12-26) — BREAKING: Gemini no longer reads your project by default; questions and code stay out of the shell command; `/pi-fact-check` retired; `/pi-research` keeps Gemini on its search results; `/pi-code-review` is an alias for `/pi-multi-review --codex-only`
 
 **Gemini no longer reads your project by default.** From v0.17.0 to v0.18.0 every Gemini call exposed the whole repo, git-ignored files included; now Gemini gets the prompt plus what agy itself adds (such as your `~/.gemini/GEMINI.md`) and no project files, Google search still works, and `--read-repo` on `call-gemini.sh` opens the repo for one call. This needs an agy that supports `--settings`: an older one makes the call fail instead of opening access. If you set `CLAUDE_PRISM_NO_ADD_DIR` to keep Gemini out, unset it, because that variable leaves the project readable. Codex is not covered by this change: its read-only sandbox blocks writes, not reads, so it can still open files the command did not attach (see [docs/privacy.md](docs/privacy.md)). Other breaking changes: `/pi-fact-check`, `review-insights.sh` and `calibrate-timeout.sh` are gone (`install.sh` removes installed copies), and `/pi-code-review` is now an alias for `/pi-multi-review --codex-only`, without scores, `--verbose` or `show scores`.
