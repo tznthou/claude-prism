@@ -119,11 +119,11 @@ claude-prism 不問 reviewer 有多確定，而是換另一個模型來查。在
 
 > **⚠️ 用個人 Google 帳號登入 `agy` 之前，請先看這段**
 >
-> Gemini 相關指令是以 subprocess 執行官方、未修改的 `agy`（`agy -p`），用你自己的 Google 帳號登入；claude-prism 不讀取、也不轉送你的 OAuth token。Google 現行條款允許這種用法，個人方案（例如 Google AI Pro）也包含在內。下面兩個頁面是 Google 在 2026-11-28 到 2026-12-01 之間改寫的；改寫前的版本寫的是：在個人方案上把 `agy` 包進第三方 coding agent 不在支援範圍內，帳號可能被停權或終止（2026-12-01 查證）：
+> Gemini 相關指令是以 subprocess 執行官方、未修改的 `agy`（`agy -p`），用你自己的 Google 帳號登入；claude-prism 不讀取、也不轉送你的 OAuth token。Google 現行條款允許這種用法，個人方案（例如 Google AI Pro）也包含在內。下面兩個頁面是 Google 在 2026-11-28 到 2026-12-01 之間改寫的；改寫前的版本寫的是：在個人方案上把 `agy` 包進第三方 coding agent 不在支援範圍內，帳號可能被停權或終止（2026-12-26 查證）：
 >
 > - [Antigravity FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts)：*"Yes, running the unmodified Antigravity CLI in headless mode (agy -p)—including calling it as a tool or subagent from another harness—is permitted under our Terms of Service. However, repurposing the Antigravity harness as a raw model proxy for an external agent loop or sharing, pooling, or reselling individual entitlements across multiple users is not permitted."*
 > - [Antigravity 附加服務條款](https://antigravity.google/terms)第 6 條仍禁止三件事：把 OAuth token 這類 Antigravity 憑證拿到官方 runtime 以外使用；修改或繞過 runtime，或 *"repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend"*；多人共用、合併或轉售額度。違反的後果是：*"Violations may result in suspension of your Antigravity access with an appeal path for re-enablement. This will have no impact on your broader Google account."*
-> - FAQ [點名 Claude Code 的那一條](https://antigravity.google/docs/faq#can-i-use-third-party-software-such-as-claude-code-openclaw-or-opencode-with-my-antigravity-account)列的是同樣的限制；它建議改用 Google AI Studio 或 Gemini Enterprise Agent Platform 的 Gemini API key，只針對第三方 coding agent 不經過 Antigravity、直接連 Gemini 模型的情況（原文 *"directly to Gemini models outside Antigravity"*）。
+> - FAQ [點名 Claude Code 的那一條](https://antigravity.google/docs/faq#can-i-use-third-party-software-such-as-hermes-openclaw-opencode-or-claude-code-with-my-antigravity-account)列的是同樣的限制。它另外說明在 *"participating third-party apps"*（參與的第三方 app）裡使用 Gemini 推論的方式，這和 Antigravity 登入是分開的：有 Google AI Ultra 方案就用 Google 帳號登入，沒有的話可以 *"connect directly to Gemini models using a Gemini API key from Google AI Studio or the Gemini Platform API"*。頁面沒有把 claude-prism 列為這類 app，Gemini 相關指令也不走這條路，跑的是 `agy`。
 >
 > claude-prism 不碰你的憑證，也不修改 `agy`：每次呼叫 Gemini，都是把一個 prompt 交給 `agy -p`，由 agy 自己的 agent 產生回答。條款沒有定義什麼叫「raw model proxy」，某種用法有沒有越線由 Google 判斷；條款寫的後果是暫停 Antigravity 存取，可以申訴恢復。連這點風險都不想承擔，就不要安裝 `agy`：`/pi-ask-codex` 和 `/pi-multi-review --codex-only` 只靠 Codex 就能跑。`ci-review.sh` 是用 `GEMINI_API_KEY` 直接呼叫 Gemini API，不經過 `agy`。
 
@@ -254,7 +254,7 @@ Gemini 讀取設計規格文件，產出可在瀏覽器預覽的自包含 HTML m
 
 **每一條發現都查證**：Claude 對照程式碼檢查每一家提出的每一條發現，標上一個標籤：**Confirmed**、**Refuted**、**Unconfirmed**（附上要知道什麼才能判斷），或 **Out of scope**（問題可能是真的，但不在這次 diff 的範圍：沒被動到的既有程式碼，或專案的 linter 本來就會抓）。引用的檔案和符號用 Glob/Grep 查證，引用了不存在的東西就判 Refuted。Refuted 和 Out of scope 的發現列在報告最後並附理由，不會被藏起來。分數拿掉之後，`--verbose` 和 `show scores` 也一起拿掉了。
 
-**智慧路由**（v0.7.0）：自動從檔案副檔名和路徑偵測改動的 domain（frontend/backend/fullstack）。合成時，domain 權威的 provider 享有更高權重——前端由 Gemini 主導（UI/UX 專長），後端由 Codex 主導（安全/演算法專長）。第一輪審查兩方 provider 都會呼叫，權重只影響 Claude 如何處理分歧。
+**智慧路由**（v0.7.0）：自動從檔案副檔名和路徑偵測改動的 domain（frontend/backend/fullstack）。合成時，domain 權威的 provider 享有更高權重——前端由 Gemini 主導（UI/UX 專長），後端由 Codex 主導（安全/演算法專長）。除非帶 `--codex-only`，第一輪審查兩方 provider 都會呼叫，權重只影響 Claude 如何處理分歧。
 
 **先到先出報告、修完再複審**：不用等比較慢的那一家。哪家先回來（通常是 Codex）就先出完整報告，另一家標 `pending`，晚到的結果補在報告後面。如果那時你已經開始修了，補充段會註明它審的是舊版，每一條標上「已修」「仍存在」或「沒驗到」。修完再跑一次 `--recheck`：這次只叫 Codex，Codex 和 Claude 會把上一份報告的每一條（包括 Gemini 提的）逐條對照現在的程式碼，標「已修」「仍存在」或「沒驗到」。複審就是最後一輪，剩下的問題只分「現在修」和「記成待辦」，不會再建議審第三輪。
 
@@ -464,12 +464,12 @@ export CODEX_MODEL="o3"
 | **Stdin 管線** | `echo "code" \| call-gemini.sh "prompt"` 處理長輸入。注意：Gemini prompt（含附加的 stdin）受 agy 命令列傳遞限制，依 bytes 計算上限：Linux 120,000 bytes、macOS 480,000 bytes；Codex 無此限制（stdin pipe） |
 | **Model 切換** | `-m model-name` 指定不同模型 |
 | **`--no-tools`**（僅 Gemini） | 在 prompt 開頭加一句，要 Gemini 只根據 prompt 回答。agy 在 headless 模式下，需要核准的工具呼叫會被自動拒絕，回答變成空的（`EMPTY_OUTPUT`）。prompt 已經附齊內容時使用，例如附完整 diff 的審查；`/pi-multi-review` 會帶這個旗標 |
-| **預設讀不到專案**（僅 Gemini） | Gemini 只看得到 prompt。wrapper 讓 agy 在空資料夾裡啟動，並在該次呼叫封鎖它的讀寫檔、指令與 MCP 工具；Google 搜尋照常可用。要讓它讀 repo，單次加上 `--read-repo`，此時能不能跑指令、改檔由 agy 自己的模式決定。內建指令都沒有使用這個旗標，也不能和 `--no-tools` 併用。需要支援 `--settings` 的 agy |
+| **預設讀不到專案**（僅 Gemini） | Gemini 只看得到 prompt。wrapper 讓 agy 在空資料夾裡啟動，並在該次呼叫封鎖它的讀寫檔、指令與 MCP 工具；Google 搜尋照常可用。要讓它讀 repo，單次加上 `--read-repo`，此時能不能跑指令、改檔由 agy 自己的模式決定。內建指令都沒有使用這個旗標，也不能和 `--no-tools` 併用。需要支援 `--settings` 的 agy。Codex 不受這個限制，它讀得到 prompt 以外的檔案（[詳見](docs/privacy.zh-TW.md#送出到外部-provider-的內容)） |
 | **Soft-timeout**（v0.14.0+） | Provider CLI 呼叫被 `CLAUDE_PRISM_TIMEOUT` 掛鐘限制（預設 110 秒，範圍 1..3600）。超時時結構化退出：rc=124、stderr sentinel、`soft_timeout` log event 讓 `analyze-log.sh` 歸類為 SOFT_TIMEOUT——在呼叫端（例如 Claude Code Bash tool 的逾時）悄悄砍掉之前先觸發。pi-* 指令設 `300` 或 `540`，在 Bash tool 600 秒上限之下 |
 
 ### 自訂
 
-**新增 Provider：** 建立 `scripts/call-newprovider.sh` 和 `commands/ask-newprovider.md`（參考現有格式），執行 `./install.sh` 部署。
+**新增 Provider：** 建立 `scripts/call-newprovider.sh` 和 `commands/pi-ask-newprovider.md`（參考現有格式），執行 `./install.sh` 部署。
 
 **修改 Review Prompt：** 編輯 `commands/` 下的 `.md` 檔案，prompt 模板內嵌其中。
 
@@ -481,7 +481,7 @@ export CODEX_MODEL="o3"
 
 | 主題 | English | 繁體中文 |
 |---|---|---|
-| 可觀測性 — 使用量統計、review 趨勢、呼叫生命週期、快取 TTL | [docs/observability.md](docs/observability.md) | [docs/observability.zh-TW.md](docs/observability.zh-TW.md) |
+| 可觀測性 — 使用量統計、呼叫生命週期診斷、快取 TTL | [docs/observability.md](docs/observability.md) | [docs/observability.zh-TW.md](docs/observability.zh-TW.md) |
 | CI/CD 整合 — GitHub Actions workflow、CI 環境變數、安全注意事項 | [docs/ci-cd.md](docs/ci-cd.md) | [docs/ci-cd.zh-TW.md](docs/ci-cd.zh-TW.md) |
 | 成本估算 — 各指令 token 範圍、成本控制工具 | [docs/cost.md](docs/cost.md) | [docs/cost.zh-TW.md](docs/cost.zh-TW.md) |
 | 供應鏈安全 — 免 `postinstall` 設計、防禦層級、自行驗證 | [docs/supply-chain-security.md](docs/supply-chain-security.md) | [docs/supply-chain-security.zh-TW.md](docs/supply-chain-security.zh-TW.md) |

@@ -18,7 +18,7 @@ sequenceDiagram
     L->>C: User runs /pi-command
     C->>C: Reads files, builds prompt
     C->>S: Passes prompt + code context
-    Note over S: Logs metadata locally (timestamps, lengths only)
+    Note over S: Logs metadata locally (plus the CLI error output if a call fails)
     S->>P: HTTPS via provider CLI
     P-->>S: AI response
     S-->>C: Returns output
@@ -30,10 +30,12 @@ sequenceDiagram
 - Code snippets, diffs, or file contents relevant to your command
 - The prompt assembled by Claude Code (review instructions, context)
 - Model selection metadata (model name, flags)
+- **Codex: files it opens itself.** Codex runs in your project directory in a read-only sandbox, which blocks writes but not reads. It can open files the command did not attach, including git-ignored files such as `.env` and files outside the project, and what it reads can be sent to OpenAI
+- **Gemini: only the prompt, by default.** The wrapper starts `agy` in an empty directory and denies its file, command and MCP tools. `--read-repo` and `CLAUDE_PRISM_NO_ADD_DIR` turn that off
 
 ## What Stays Local
 
-- **Logs**: `~/.claude/logs/multi-ai.log` records metadata only (timestamps, prompt/response byte lengths) — no code content
+- **Logs**: `~/.claude/logs/multi-ai.log` records metadata for each call: timestamps, prompt/response lengths, the working directory. When a CLI call fails, the CLI's full error output is logged too, and it can contain text from your prompt, code included
 - **Review history** (before v0.19.0): `~/.claude/logs/review-insights.jsonl` — one structured JSON line per review, Claude's interpretation of the providers' output (category, severity, confidence, source, and an issue title derived from the AI response), not a raw transcript. No command writes it since v0.19.0; an existing file stays until you delete it
 - **Provider CLI output** (v0.14.2+): `~/.claude/logs/pi-{codex,gemini}-last-XXXXXX` holds the raw provider response per invocation, one file per call. `pi-{codex,gemini}-last.out` is a symlink that always points to the latest. These files contain the **full response body**, not metadata — if your prompt carried sensitive code you'd rather not retain, delete them manually after the review. **Cross-session caveat**: the symlink is one shared stable pointer per provider; if you run two Claude Code sessions on the same machine and both invoke the same provider concurrently, a fallback `cat` on the symlink may land on the other session's response. Not a data leak to third parties, but it is cross-session within your own machine — worth knowing when handling unrelated confidential contexts in parallel
 - **Plans and research**: `.claude/pi-plans/` and `.claude/pi-research/` files stay on your machine
@@ -47,7 +49,7 @@ Each provider's data handling is governed by the terms of the plan you sign in w
 - **Model training and human review** — whether your data is used to improve their models or read by people. This depends on the plan, not only the provider: API and business terms typically exclude training, while consumer plans may use your data unless you opt out. If you sign in to `agy` with a personal Google account, or to Codex CLI with a personal ChatGPT account, those commands run on a consumer plan; see below
 - **Sub-processors** — the cloud infrastructure providers use (AWS, Google Cloud, Azure)
 
-**Gemini commands (`agy` signed in with a personal Google account)**: these run under the [Google Antigravity Additional Terms](https://antigravity.google/terms), together with the [Google Terms of Service](https://policies.google.com/terms) and [Privacy Policy](https://policies.google.com/privacy), not the Gemini API terms (checked 2026-12-01).
+**Gemini commands (`agy` signed in with a personal Google account)**: these run under the [Google Antigravity Additional Terms](https://antigravity.google/terms), together with the [Google Terms of Service](https://policies.google.com/terms) and [Privacy Policy](https://policies.google.com/privacy), not the Gemini API terms (checked 2026-12-26).
 
 - **What is collected** — section 3 calls it "Interactions": *"your user data, interaction data pertaining to your usage of the Service, related metadata connected to the Service, and any feedback you provide"*. This covers the prompts claude-prism sends, including any code or diffs in them
 - **How it is used** — section 5: *"We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies. [...] Google employees and contractors may access, view, review and use Interactions. [...] If you don't want your Interactions used in this way, navigate to settings to change your preference on how such data is used."*

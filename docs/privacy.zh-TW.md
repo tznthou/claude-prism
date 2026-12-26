@@ -18,7 +18,7 @@ sequenceDiagram
     L->>C: 使用者執行 /pi-command
     C->>C: 讀取檔案、組建 prompt
     C->>S: 傳遞 prompt + 程式碼 context
-    Note over S: 在本地記錄 metadata（時間戳、長度）
+    Note over S: 在本地記錄 metadata（呼叫失敗時加上 CLI 的錯誤輸出）
     S->>P: 透過 provider CLI 發送 HTTPS 請求
     P-->>S: AI 回應
     S-->>C: 回傳輸出
@@ -30,10 +30,12 @@ sequenceDiagram
 - 與指令相關的程式碼片段、diff 或檔案內容
 - Claude Code 組建的 prompt（審查指令、context）
 - 模型選擇 metadata（模型名稱、flags）
+- **Codex：它自己打開的檔案。** Codex 在你的專案資料夾裡執行，用的是 read-only sandbox，只擋寫入、不擋讀取。指令沒有附上的檔案它也打得開，包括 `.env` 這類被 git 忽略的檔案，以及專案以外的檔案；它讀到的內容可能會送到 OpenAI
+- **Gemini：預設只有 prompt。** wrapper 讓 `agy` 在空資料夾裡啟動，並封鎖它的讀寫檔、指令與 MCP 工具。`--read-repo` 和 `CLAUDE_PRISM_NO_ADD_DIR` 會解除這個限制
 
 ## 留在本地的內容
 
-- **Log 檔**：`~/.claude/logs/multi-ai.log` 僅記錄 metadata（時間戳、prompt/response 位元組長度）——不含程式碼內容
+- **Log 檔**：`~/.claude/logs/multi-ai.log` 記錄每次呼叫的 metadata：時間戳、prompt/response 長度、工作目錄。CLI 呼叫失敗時，還會記下 CLI 的完整錯誤輸出，裡面可能有你 prompt 的內容，包括程式碼
 - **Review 歷史**（v0.19.0 以前）：`~/.claude/logs/review-insights.jsonl`——每次 review 一行結構化 JSON，是 Claude 對 provider 輸出的解讀（類別、嚴重度、信心度、發現來源，以及衍生自 AI 回應的問題標題），不是原始 transcript。v0.19.0 起沒有指令會寫入；既有的檔案會留著，直到你自己刪掉
 - **Provider CLI 輸出**（v0.14.2+）：`~/.claude/logs/pi-{codex,gemini}-last-XXXXXX` 是每次呼叫的 provider 原始回應，一次呼叫一個檔案。`pi-{codex,gemini}-last.out` 是 symlink，永遠指向最新那次。這些檔案**存的是完整回應內容**，不是 metadata——如果你送出的 prompt 含敏感程式碼、不想留在硬碟上，review 結束後請自行刪除。**跨 session 提醒**：symlink 是單一共享指標（每個 provider 一個），若你同一台機器開兩個 Claude Code session 同時打同一個 provider，某次 fallback `cat` symlink 可能讀到另一個 session 的回應。這不會流到第三方，但在你自己機器上的 session 之間可能交叉——處理兩個無關但都機密的 context 時要留意
 - **計畫與研究**：`.claude/pi-plans/` 和 `.claude/pi-research/` 檔案留在你的機器上
@@ -47,7 +49,7 @@ sequenceDiagram
 - **模型訓練與人工審閱** — 你的資料是否被用於改善模型，或被人看到。這取決於方案，不只取決於 provider：API 與商業條款通常排除訓練，個人方案則可能在你沒有關閉時使用你的資料。用個人 Google 帳號登入 `agy`，或用個人 ChatGPT 帳號登入 Codex CLI 時，這些指令跑的就是個人方案，見下方說明
 - **子處理者** — provider 使用的雲端基礎設施（AWS、Google Cloud、Azure）
 
-**Gemini 指令（`agy` 以個人 Google 帳號登入）**：適用 [Google Antigravity 附加服務條款](https://antigravity.google/terms)，以及 [Google 服務條款](https://policies.google.com/terms)與[隱私權政策](https://policies.google.com/privacy)，不是 Gemini API 條款（2026-12-01 查證）。
+**Gemini 指令（`agy` 以個人 Google 帳號登入）**：適用 [Google Antigravity 附加服務條款](https://antigravity.google/terms)，以及 [Google 服務條款](https://policies.google.com/terms)與[隱私權政策](https://policies.google.com/privacy)，不是 Gemini API 條款（2026-12-26 查證）。
 
 - **收集什麼** — 第 3 條稱為「Interactions」：*"your user data, interaction data pertaining to your usage of the Service, related metadata connected to the Service, and any feedback you provide"*。claude-prism 送出的 prompt，連同其中的程式碼與 diff，都在這個範圍內
 - **怎麼使用** — 第 5 條：*"We use Interactions to evaluate, develop, and improve Google and Alphabet research, products, services and machine learning technologies. [...] Google employees and contractors may access, view, review and use Interactions. [...] If you don't want your Interactions used in this way, navigate to settings to change your preference on how such data is used."*
